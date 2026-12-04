@@ -162,10 +162,10 @@ export default function StaffRequestDetailPage() {
                                     )}
                                 </dd>
                             </div>
-                            {currentRequest.processed_at && (
+                            {(currentRequest.processed_date || currentRequest.processed_at) && (
                                 <div>
                                     <dt className="text-sm font-medium text-gray-500">{t('staff.requests.processedDate')}</dt>
-                                    <dd className="mt-1 text-sm text-gray-900">{formatDate(currentRequest.processed_at)}</dd>
+                                    <dd className="mt-1 text-sm text-gray-900">{formatDate(currentRequest.processed_date || currentRequest.processed_at)}</dd>
                                 </div>
                             )}
                         </dl>
@@ -497,11 +497,67 @@ export default function StaffRequestDetailPage() {
                         </div>
                     )}
 
+                    {currentRequest.renewal && (
+                        <div className="bg-white rounded-lg shadow p-6">
+                            <h2 className="text-lg font-semibold mb-4">{t('request.renewal.details', 'Renewal Details')}</h2>
+                            <dl className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.renewal.renewalYears', 'Renewal Period')}</dt>
+                                    <dd className="mt-1 text-sm text-gray-900">
+                                        {currentRequest.renewal.renewal_years} {t('request.renewal.years', 'years')}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.renewal.currentExpiration', 'Current Expiration')}</dt>
+                                    <dd className="mt-1 text-sm text-gray-900">{formatDate(currentRequest.renewal.current_expiration_date)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.renewal.newExpiration', 'New Expiration')}</dt>
+                                    <dd className="mt-1 text-sm font-medium text-green-600">{formatDate(currentRequest.renewal.new_expiration_date)}</dd>
+                                </div>
+                            </dl>
+                        </div>
+                    )}
+
+                    {currentRequest.withdrawal && (
+                        <div className="bg-white rounded-lg shadow p-6">
+                            <h2 className="text-lg font-semibold mb-4">{t('request.withdrawal.details', 'Withdrawal Details')}</h2>
+                            <dl className="space-y-4">
+                                {currentRequest.withdrawal.effective_date && (
+                                    <div>
+                                        <dt className="text-sm font-medium text-gray-500">{t('request.withdrawal.effectiveDate', 'Effective Date')}</dt>
+                                        <dd className="mt-1 text-sm text-gray-900">{formatDate(currentRequest.withdrawal.effective_date)}</dd>
+                                    </div>
+                                )}
+                                <div>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.withdrawal.reason', 'Reason')}</dt>
+                                    <dd className="mt-1 text-sm text-gray-900 whitespace-pre-wrap">
+                                        {currentRequest.withdrawal.reason || '-'}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    )}
+
+                    {currentRequest.type === 'SPLIT' && (
+                        <div className="bg-white rounded-lg shadow p-6">
+                            <h2 className="text-lg font-semibold mb-4">{t('request.split.details', 'Split Application Details')}</h2>
+                            <dl className="space-y-4">
+                                <div>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.split.description', 'Split Description')}</dt>
+                                    <dd className="mt-1 text-sm text-gray-900 whitespace-pre-wrap">
+                                        {currentRequest.processing_notes || currentRequest.notes || '-'}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    )}
+
                     {/* Processing Notes */}
-                    {currentRequest.notes && (
+                    {(currentRequest.processing_notes || currentRequest.notes) && (
                         <div className="bg-white rounded-lg shadow p-6">
                             <h2 className="text-lg font-semibold mb-4">{t('request.processingNotes')}</h2>
-                            <p className="text-gray-900 whitespace-pre-wrap">{currentRequest.notes}</p>
+                            <p className="text-gray-900 whitespace-pre-wrap">{currentRequest.processing_notes || currentRequest.notes}</p>
                         </div>
                     )}
                 </div>

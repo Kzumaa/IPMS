@@ -130,12 +130,26 @@ abstract class BaseRequestService
      */
     public function refuseRequest(ApplicationRequest $request, int $staffId, ?string $notes = null): ApplicationRequest
     {
-        return $this->requestRepository->update($request, [
-            'status' => RequestStatus::REFUSED,
-            'processed_date' => now()->toDateString(),
-            'processed_by' => $staffId,
-            'processing_notes' => $notes,
-        ]);
+        return DB::transaction(function () use ($request, $staffId, $notes) {
+            $updatedRequest = $this->requestRepository->update($request, [
+                'status' => RequestStatus::REFUSED,
+                'processed_date' => now()->toDateString(),
+                'processed_by' => $staffId,
+                'processing_notes' => $notes,
+            ]);
+
+            $this->applyRefusalChanges($updatedRequest);
+
+            return $updatedRequest;
+        });
+    }
+
+    /**
+     * Apply changes when request is refused. Override in child classes.
+     */
+    protected function applyRefusalChanges(ApplicationRequest $request): void
+    {
+        // Default: no action. Child classes override this.
     }
 
     /**
@@ -177,14 +191,15 @@ abstract class BaseRequestService
         $nextVersion = FeeQuote::where('application_id', $application->id)->max('version') + 1;
 
         return DB::transaction(function () use ($request, $application, $feeCatalog, $nextVersion, $lawVersion) {
-            // Create fee quote
+            // Create fee quote (zero-fee requests are automatically marked PAID)
+            $quoteStatus = ((float) $feeCatalog->unit_price <= 0) ? 'PAID' : 'PENDING';
             $feeQuote = FeeQuote::create([
                 'application_id' => $application->id,
                 'request_id' => $request->id,
                 'version' => $nextVersion,
                 'currency' => 'VND',
                 'total_amount' => $feeCatalog->unit_price,
-                'status' => 'PENDING',
+                'status' => $quoteStatus,
                 'law_version' => $lawVersion,
             ]);
 

@@ -26,12 +26,18 @@ export type AmendmentFormData = z.infer<typeof amendmentSchema>;
 
 // Assignment Base Schema (for type inference)
 const assignmentBaseSchema = z.object({
-  assignor_user_id: z.number({
-    message: 'Vui lòng chọn người chuyển nhượng',
-  }),
-  assignee_user_id: z.number({
-    message: 'Vui lòng chọn người nhận chuyển nhượng',
-  }),
+  assignor_user_id: z
+    .number({
+      message: 'Vui lòng chọn người chuyển nhượng',
+    })
+    .int()
+    .positive('Vui lòng chọn người chuyển nhượng'),
+  assignee_user_id: z
+    .number({
+      message: 'Vui lòng chọn người nhận chuyển nhượng',
+    })
+    .int()
+    .positive('Vui lòng chọn người nhận chuyển nhượng'),
   transfer_type: z.enum(TransferTypeValues as [TransferType, ...TransferType[]], {
     message: 'Vui lòng chọn hình thức chuyển nhượng',
   }),

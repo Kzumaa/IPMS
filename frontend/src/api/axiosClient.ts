@@ -37,9 +37,10 @@ axiosClient.interceptors.response.use(
 
             // Handle authentication errors
             if (status === 401) {
-                // Clear token and redirect to login
+                // Clear token and redirect to appropriate portal login
                 localStorage.removeItem('token');
-                window.location.href = '/login';
+                const isStaffPortal = window.location.pathname.startsWith('/staff');
+                window.location.href = isStaffPortal ? '/staff-login' : '/login';
             }
 
             // Handle validation errors (422)

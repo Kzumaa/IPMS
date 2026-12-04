@@ -34,9 +34,11 @@ export interface StaffRequest {
     type: string;
     status: string;
     request_date: string;
-    processed_at: string | null;
+    processed_at?: string | null;
+    processed_date?: string | null;
     processed_by: number | null;
-    notes: string | null;
+    notes?: string | null;
+    processing_notes?: string | null;
     application?: {
         id: number;
         filing_number: string | null;
@@ -50,7 +52,7 @@ export interface StaffRequest {
         email: string;
     };
     amendment?: {
-        section: string;
+        section: string | string[];
         change_summary: string;
         field_name?: string;
         old_value?: string;
@@ -90,6 +92,15 @@ export interface StaffRequest {
     };
     termination?: {
         reason?: string;
+    };
+    renewal?: {
+        renewal_years: number;
+        current_expiration_date: string;
+        new_expiration_date: string;
+    };
+    withdrawal?: {
+        reason?: string;
+        effective_date?: string;
     };
 }
 

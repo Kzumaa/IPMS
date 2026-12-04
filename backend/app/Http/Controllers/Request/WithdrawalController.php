@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Request;
 
 use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
 use App\Services\Request\WithdrawalService;
@@ -30,11 +31,11 @@ class WithdrawalController extends Controller
 
         $withdrawals = $application->requests()
             ->where('type', RequestType::WITHDRAWAL)
-            ->with(['withdrawal', 'feeQuote'])
+            ->with(['withdrawal', 'feeQuote', 'feeQuote.lines', 'creator'])
             ->orderBy('created_at', 'desc')
             ->get();
 
-        return response()->json(['data' => $withdrawals]);
+        return response()->json(['data' => ApplicationRequestResource::collection($withdrawals)]);
     }
 
     /**
@@ -62,7 +63,7 @@ class WithdrawalController extends Controller
         );
 
         return response()->json([
-            'data' => $withdrawalRequest,
+            'data' => new ApplicationRequestResource($withdrawalRequest->load(['creator'])),
             'message' => 'Withdrawal request created successfully.',
         ], 201);
     }
@@ -70,27 +71,31 @@ class WithdrawalController extends Controller
     /**
      * Get a specific withdrawal request.
      */
-    public function show(int $requestId): JsonResponse
+    public function show(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'withdrawal', 'feeQuote', 'feeQuote.lines', 'attachments'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('view', $application);
+
+        $request = ApplicationRequest::with(['application', 'creator', 'withdrawal', 'feeQuote', 'feeQuote.lines', 'attachments.file'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::WITHDRAWAL)
             ->findOrFail($requestId);
 
-        $this->authorize('view', $request->application);
-
-        return response()->json(['data' => $request]);
+        return response()->json(['data' => new ApplicationRequestResource($request)]);
     }
 
     /**
      * Update a draft withdrawal request.
      */
-    public function update(Request $request, int $requestId): JsonResponse
+    public function update(Request $request, int $applicationId, int $requestId): JsonResponse
     {
-        $withdrawalRequest = ApplicationRequest::with(['application', 'withdrawal'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $withdrawalRequest = ApplicationRequest::with(['application', 'withdrawal', 'creator', 'feeQuote.lines'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::WITHDRAWAL)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $withdrawalRequest->application);
 
         if (!$withdrawalRequest->canEdit()) {
             return response()->json([
@@ -114,7 +119,7 @@ class WithdrawalController extends Controller
         $withdrawalRequest->withdrawal->update($updateData);
 
         return response()->json([
-            'data' => $withdrawalRequest->load('withdrawal'),
+            'data' => new ApplicationRequestResource($withdrawalRequest->fresh(['withdrawal', 'creator', 'feeQuote.lines'])),
             'message' => 'Withdrawal updated successfully.',
         ]);
     }
@@ -122,13 +127,15 @@ class WithdrawalController extends Controller
     /**
      * Delete a draft withdrawal request.
      */
-    public function destroy(int $requestId): JsonResponse
+    public function destroy(int $applicationId, int $requestId): JsonResponse
     {
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
         $request = ApplicationRequest::with('application')
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::WITHDRAWAL)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $request->application);
 
         $this->withdrawalService->deleteWithdrawal($request);
 
@@ -140,24 +147,20 @@ class WithdrawalController extends Controller
     /**
      * Submit a withdrawal request.
      */
-    public function submit(int $requestId): JsonResponse
+    public function submit(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'withdrawal'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $request = ApplicationRequest::with(['application', 'withdrawal', 'feeQuote'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::WITHDRAWAL)
             ->findOrFail($requestId);
 
-        $this->authorize('update', $request->application);
-
-        if (!$request->canSubmit()) {
-            return response()->json([
-                'message' => 'Only draft withdrawals can be submitted.',
-            ], 400);
-        }
-
-        $request->update(['status' => \App\Enums\RequestStatus::SUBMITTED]);
+        $submittedRequest = $this->withdrawalService->submitRequest($request);
 
         return response()->json([
-            'data' => $request,
+            'data' => new ApplicationRequestResource($submittedRequest->load(['creator', 'withdrawal', 'feeQuote', 'feeQuote.lines'])),
             'message' => 'Withdrawal submitted successfully.',
         ]);
     }

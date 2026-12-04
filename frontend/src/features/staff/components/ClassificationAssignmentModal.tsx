@@ -247,8 +247,8 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
                                                                 : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
                                                             }`}
                                                     >
-                                                        {loc.class_code}
-                                                        {loc.subclass && `-${loc.subclass}`}
+                                                        {loc.class_no}
+                                                        {loc.subclass_no && `-${loc.subclass_no}`}
                                                         {loc.assigned_by_type === 'STAFF' && (
                                                             <span className="ml-1 text-purple-500">{t('staff.classification.assignedByStaff', '(Staff)')}</span>
                                                         )}
@@ -438,9 +438,9 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
                                                     key={index}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300"
                                                 >
-                                                    {loc.class_code}
-                                                    {loc.subclass && `-${loc.subclass}`}
-                                                    {loc.label && ` (${loc.label})`}
+                                                    {loc.class_no}
+                                                    {loc.subclass_no && `-${loc.subclass_no}`}
+                                                    {loc.field_of_use && ` (${loc.field_of_use})`}
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRemoveLocarno(index)}

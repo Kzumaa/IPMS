@@ -239,7 +239,7 @@ class LicenseService extends BaseRequestService
                 'role' => 'LICENSEE',
                 'user_id' => $licenseeRecord->licensee_user_id,
                 'is_primary' => false,
-                'snapshot_name' => $licensee->name,
+                'snapshot_name' => $licensee->full_name,
                 'snapshot_email' => $licensee->email,
                 'valid_from' => $license->valid_from,
                 'valid_to' => $license->valid_to,

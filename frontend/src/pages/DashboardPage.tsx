@@ -36,8 +36,8 @@ const DashboardPage: React.FC = () => {
         applications.forEach(app => {
             if (app.fee_quotes) {
                 app.fee_quotes.forEach(quote => {
-                    if (quote.status === 'FINAL' || quote.status === 'DRAFT') {
-                        totalUnpaidAmount += quote.total_amount;
+                    if (['DRAFT', 'PENDING', 'FINAL'].includes(quote.status)) {
+                        totalUnpaidAmount += Number(quote.total_amount) || 0;
                         unpaidCount++;
                     }
                 });

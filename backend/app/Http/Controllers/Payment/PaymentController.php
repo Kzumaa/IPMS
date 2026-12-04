@@ -42,7 +42,6 @@ class PaymentController extends Controller
 
         // Authorization check - user must own the application
         $application = $feeQuote->application;
-        // dd($application->creator(), $request->user()->id);
         if ($application->created_by !== $request->user()->id) {
             return response()->json([
                 'error' => 'You are not authorized to pay for this application',

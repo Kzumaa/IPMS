@@ -10,14 +10,17 @@ use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationRequestResource;
 use App\Models\ApplicationRequest;
+use App\Models\AuthorityStaff;
 use App\Models\RequestExaminationRecord;
 use App\Services\Request\AmendmentService;
 use App\Services\Request\AssignmentService;
+use App\Services\Request\BaseRequestService;
 use App\Services\Request\ComplaintService;
 use App\Services\Request\LicenseService;
 use App\Services\Request\RenewalService;
 use App\Services\Request\SplitService;
 use App\Services\Request\TerminationService;
+use App\Services\Request\WithdrawalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +34,7 @@ class RequestExaminationController extends Controller
     protected ComplaintService $complaintService;
     protected RenewalService $renewalService;
     protected TerminationService $terminationService;
+    protected WithdrawalService $withdrawalService;
 
     public function __construct(
         AmendmentService $amendmentService,
@@ -39,7 +43,8 @@ class RequestExaminationController extends Controller
         SplitService $splitService,
         ComplaintService $complaintService,
         RenewalService $renewalService,
-        TerminationService $terminationService
+        TerminationService $terminationService,
+        WithdrawalService $withdrawalService
     ) {
         $this->amendmentService = $amendmentService;
         $this->assignmentService = $assignmentService;
@@ -48,6 +53,24 @@ class RequestExaminationController extends Controller
         $this->complaintService = $complaintService;
         $this->renewalService = $renewalService;
         $this->terminationService = $terminationService;
+        $this->withdrawalService = $withdrawalService;
+    }
+
+    /**
+     * Ensure the authenticated user is an active AuthorityStaff member.
+     */
+    private function ensureActiveStaff(Request $request): ?JsonResponse
+    {
+        $user = $request->user();
+        if (!$user instanceof AuthorityStaff) {
+            return response()->json(['message' => 'Unauthorized - Staff only'], 403);
+        }
+
+        if (!$user->is_active) {
+            return response()->json(['message' => 'Staff account is inactive'], 403);
+        }
+
+        return null;
     }
 
     /**
@@ -55,6 +78,10 @@ class RequestExaminationController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        if ($denied = $this->ensureActiveStaff($request)) {
+            return $denied;
+        }
+
         $validated = $request->validate([
             'type' => 'nullable|string|in:' . implode(',', array_column(RequestType::cases(), 'value')),
             'status' => 'nullable|string|in:' . implode(',', array_column(RequestStatus::cases(), 'value')),
@@ -66,11 +93,12 @@ class RequestExaminationController extends Controller
             'application',
             'creator',
             'amendment',
-            // 'assignment',
+            'assignment',
             'license',
             'complaint',
             'renewal',
             'termination',
+            'withdrawal',
             'feeQuote',
         ]);
 
@@ -108,22 +136,27 @@ class RequestExaminationController extends Controller
     /**
      * Show a specific request for review.
      */
-    public function show(int $requestId): JsonResponse
+    public function show(Request $httpRequest, int $requestId): JsonResponse
     {
+        if ($denied = $this->ensureActiveStaff($httpRequest)) {
+            return $denied;
+        }
+
         $request = ApplicationRequest::with([
             'application',
             'creator',
             'amendment',
             'amendment.pendingVersion',
-            // 'assignment',
-            // 'assignment.assignor',
-            // 'assignment.assignee',
+            'assignment',
+            'assignment.assignor',
+            'assignment.assignee',
             'license',
             'license.licensor',
             'license.licensees.licensee',
             'complaint',
             'renewal',
             'termination',
+            'withdrawal',
             'attachments',
             'attachments.file',
             'feeQuote',
@@ -138,11 +171,15 @@ class RequestExaminationController extends Controller
     /**
      * Start examining a request.
      */
-    public function startExamination(int $requestId): JsonResponse
+    public function startExamination(Request $httpRequest, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::findOrFail($requestId);
+        if ($denied = $this->ensureActiveStaff($httpRequest)) {
+            return $denied;
+        }
 
-        if ($request->status !== RequestStatus::SUBMITTED) {
+        $applicationRequest = ApplicationRequest::with('application')->findOrFail($requestId);
+
+        if ($applicationRequest->status !== RequestStatus::SUBMITTED) {
             return response()->json([
                 'message' => 'Only submitted requests can be examined.',
             ], 400);
@@ -150,14 +187,18 @@ class RequestExaminationController extends Controller
 
         $staffId = Auth::id();
 
-        $request->update([
-            'status' => RequestStatus::EXAMINING,
-            'processed_by' => $staffId,
-        ]);
+        if ($applicationRequest->type === RequestType::COMPLAINT) {
+            $applicationRequest = $this->complaintService->startExamination($applicationRequest, $staffId);
+        } else {
+            $applicationRequest->update([
+                'status' => RequestStatus::EXAMINING,
+                'processed_by' => $staffId,
+            ]);
+        }
 
         // Create examination record
         RequestExaminationRecord::create([
-            'request_id' => $request->id,
+            'request_id' => $applicationRequest->id,
             'examined_by' => $staffId,
             'action' => 'STARTED',
             'notes' => 'Started examination',
@@ -165,7 +206,24 @@ class RequestExaminationController extends Controller
         ]);
 
         return response()->json([
-            'data' => new ApplicationRequestResource($request->fresh()),
+            'data' => new ApplicationRequestResource($applicationRequest->fresh([
+                'application',
+                'creator',
+                'amendment',
+                'amendment.pendingVersion',
+                'assignment',
+                'assignment.assignor',
+                'assignment.assignee',
+                'license',
+                'license.licensor',
+                'license.licensees.licensee',
+                'complaint',
+                'renewal',
+                'termination',
+                'withdrawal',
+                'feeQuote',
+                'feeQuote.lines',
+            ])),
         ]);
     }
 
@@ -174,6 +232,10 @@ class RequestExaminationController extends Controller
      */
     public function approve(Request $request, int $requestId): JsonResponse
     {
+        if ($denied = $this->ensureActiveStaff($request)) {
+            return $denied;
+        }
+
         $applicationRequest = ApplicationRequest::findOrFail($requestId);
         $staffId = Auth::id();
 
@@ -198,7 +260,20 @@ class RequestExaminationController extends Controller
         ]);
 
         return response()->json([
-            'data' => new ApplicationRequestResource($approvedRequest->load(['amendment', 'assignment', 'license', 'complaint', 'renewal', 'termination'])),
+            'data' => new ApplicationRequestResource($approvedRequest->load([
+                'application',
+                'creator',
+                'amendment',
+                'assignment',
+                'assignment.assignor',
+                'assignment.assignee',
+                'license',
+                'complaint',
+                'renewal',
+                'termination',
+                'withdrawal',
+                'feeQuote',
+            ])),
             'message' => 'Request approved successfully.',
         ]);
     }
@@ -208,6 +283,10 @@ class RequestExaminationController extends Controller
      */
     public function refuse(Request $request, int $requestId): JsonResponse
     {
+        if ($denied = $this->ensureActiveStaff($request)) {
+            return $denied;
+        }
+
         $applicationRequest = ApplicationRequest::findOrFail($requestId);
         $staffId = Auth::id();
 
@@ -242,6 +321,10 @@ class RequestExaminationController extends Controller
      */
     public function resolveComplaint(Request $request, int $requestId): JsonResponse
     {
+        if ($denied = $this->ensureActiveStaff($request)) {
+            return $denied;
+        }
+
         $applicationRequest = ApplicationRequest::findOrFail($requestId);
 
         if ($applicationRequest->type !== RequestType::COMPLAINT) {
@@ -257,12 +340,22 @@ class RequestExaminationController extends Controller
             'notes' => 'nullable|string|max:5000',
         ]);
 
+        $resolution = ComplaintResolution::from($validated['resolution']);
+
         $resolvedRequest = $this->complaintService->resolveComplaint(
             $applicationRequest,
             $staffId,
-            ComplaintResolution::from($validated['resolution']),
+            $resolution,
             $validated['notes'] ?? null
         );
+
+        RequestExaminationRecord::create([
+            'request_id' => $resolvedRequest->id,
+            'examined_by' => $staffId,
+            'action' => $resolution === ComplaintResolution::ACCEPTED ? 'APPROVED' : 'REFUSED',
+            'notes' => $validated['notes'] ?? "Complaint resolved: {$resolution->value}",
+            'examined_at' => now(),
+        ]);
 
         return response()->json([
             'data' => new ApplicationRequestResource($resolvedRequest->load(['complaint'])),
@@ -273,7 +366,7 @@ class RequestExaminationController extends Controller
     /**
      * Get the appropriate service for a request type.
      */
-    private function getServiceForType(RequestType $type): AmendmentService|AssignmentService|LicenseService|SplitService|ComplaintService|RenewalService|TerminationService
+    private function getServiceForType(RequestType $type): BaseRequestService
     {
         return match ($type) {
             RequestType::AMENDMENT => $this->amendmentService,
@@ -283,7 +376,8 @@ class RequestExaminationController extends Controller
             RequestType::COMPLAINT => $this->complaintService,
             RequestType::RENEWAL => $this->renewalService,
             RequestType::TERMINATION => $this->terminationService,
-            default => $this->amendmentService,
+            RequestType::WITHDRAWAL => $this->withdrawalService,
+            default => throw new \InvalidArgumentException("Unsupported request type: {$type->value}"),
         };
     }
 }

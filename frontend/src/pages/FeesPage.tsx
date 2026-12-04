@@ -47,6 +47,7 @@ const FeesPage: React.FC = () => {
         app.fee_quotes.forEach((quote) => {
           const quoteWithApp: FeeQuoteWithApplication = {
             ...quote,
+            application_id: quote.application_id ?? app.id,
             filing_number: app.filing_number || `APP-${app.id}`,
             application_title: app.title,
           };
@@ -54,7 +55,7 @@ const FeesPage: React.FC = () => {
           if (quote.status === "PAID") {
             paid.push(quoteWithApp);
             totalPaid += parseFloat(String(quote.total_amount)) || 0;
-          } else if (quote.status === "PENDING") {
+          } else if (["DRAFT", "PENDING", "FINAL"].includes(quote.status)) {
             unpaid.push(quoteWithApp);
             totalUnpaid += parseFloat(String(quote.total_amount)) || 0;
           }

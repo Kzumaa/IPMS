@@ -7,6 +7,7 @@ namespace App\Services\Request;
 use App\Enums\ApplicationStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
+use App\Models\ApplicationMetric;
 use App\Models\ApplicationRequest;
 use App\Models\SplitInfo;
 use App\Repositories\Request\ApplicationRequestRepositoryInterface;
@@ -79,7 +80,13 @@ class SplitService extends BaseRequestService
             'status' => ApplicationStatus::DRAFT,
             'applicant_is_inventor' => $parent->applicant_is_inventor,
             'publication_early_requested' => $parent->publication_early_requested,
+            'origin_application_id' => $parent->id,
             'created_by' => $request->created_by,
+        ]);
+
+        // Create default metrics
+        ApplicationMetric::create([
+            'application_id' => $child->id,
         ]);
 
         // Create split_info record

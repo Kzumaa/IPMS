@@ -156,6 +156,39 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
 
     // Note: cleanup is handled by NewApplicationPage on unmount
 
+    const buildBasicInfoPayload = (data: BasicInfoFormData) => {
+        // Transform classification strings to arrays for backend
+        let ipcClasses = undefined;
+        let locarnoClasses = undefined;
+
+        if (data.ipc_classification) {
+            ipcClasses = [{ ipc_code: data.ipc_classification }];
+        }
+
+        if (data.locarno_classification) {
+            const parts = data.locarno_classification.split('-');
+            if (parts.length >= 2) {
+                locarnoClasses = [{
+                    class_no: parts[0],
+                    subclass_no: parts[1],
+                    field_of_use: data.field_of_use,
+                }];
+            }
+        }
+
+        return {
+            ...data,
+            pct_number: data.pct_number || undefined,
+            pct_filing_date: data.pct_filing_date || undefined,
+            pct_publication_date: data.pct_publication_date || undefined,
+            priority_date: data.priority_date || undefined,
+            priority_number: data.priority_number || undefined,
+            priority_country: data.priority_country || undefined,
+            ipc_classes: ipcClasses,
+            locarno_classes: locarnoClasses,
+        };
+    };
+
     const handleNext = async () => {
         let isValid = false;
         let hasApiError = false;
@@ -164,39 +197,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
             case 1:
                 isValid = await basicInfoMethods.trigger();
                 if (isValid) {
-                    const data = basicInfoMethods.getValues();
-
-                    // Transform classification strings to arrays for backend
-                    let ipcClasses = undefined;
-                    let locarnoClasses = undefined;
-
-                    if (data.ipc_classification) {
-                        ipcClasses = [{ ipc_code: data.ipc_classification }];
-                    }
-
-                    if (data.locarno_classification) {
-                        const parts = data.locarno_classification.split('-');
-                        if (parts.length >= 2) {
-                            locarnoClasses = [{
-                                class_no: parts[0],
-                                subclass_no: parts[1],
-                                field_of_use: data.field_of_use
-                            }];
-                        }
-                    }
-
-                    // Convert null to undefined for API compatibility
-                    const cleanData = {
-                        ...data,
-                        pct_number: data.pct_number || undefined,
-                        pct_filing_date: data.pct_filing_date || undefined,
-                        pct_publication_date: data.pct_publication_date || undefined,
-                        priority_date: data.priority_date || undefined,
-                        priority_number: data.priority_number || undefined,
-                        priority_country: data.priority_country || undefined,
-                        ipc_classes: ipcClasses,
-                        locarno_classes: locarnoClasses,
-                    };
+                    const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
                     if (currentApplication?.id) {
                         const result = await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
                         hasApiError = updateApplication.rejected.match(result);
@@ -338,16 +339,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         if (currentStep === 1) {
             const isValid = await basicInfoMethods.trigger();
             if (isValid) {
-                const data = basicInfoMethods.getValues();
-                const cleanData = {
-                    ...data,
-                    pct_number: data.pct_number || undefined,
-                    pct_filing_date: data.pct_filing_date || undefined,
-                    pct_publication_date: data.pct_publication_date || undefined,
-                    priority_date: data.priority_date || undefined,
-                    priority_number: data.priority_number || undefined,
-                    priority_country: data.priority_country || undefined,
-                };
+                const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
                 if (currentApplication?.id) {
                     await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
                 } else {
@@ -370,13 +362,18 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
             case 2:
                 return (
                     <FormProvider {...partiesMethods}>
-                        <PartiesStep />
+                        <PartiesStep appType={basicInfoMethods.watch('app_type')} />
                     </FormProvider>
                 );
             case 3: {
                 // Get contextual info for conditional document requirements
                 const basicInfo = basicInfoMethods.getValues();
-                const hasPriorityClaim = !!(basicInfo.priority_number || basicInfo.priority_date);
+                const hasPriorityClaim = !!(
+                    basicInfo.has_priority_claim ||
+                    (basicInfo.priority_claims && basicInfo.priority_claims.length > 0) ||
+                    basicInfo.priority_number ||
+                    basicInfo.priority_date
+                );
 
                 return (
                     <AttachmentsStep

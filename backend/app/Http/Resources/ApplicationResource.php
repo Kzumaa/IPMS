@@ -130,6 +130,8 @@ class ApplicationResource extends JsonResource
             ])),
             'fee_quotes' => $this->whenLoaded('feeQuotes', fn() => $this->feeQuotes->map(fn($quote) => [
                 'id' => $quote->id,
+                'application_id' => $quote->application_id,
+                'request_id' => $quote->request_id,
                 'version' => $quote->version,
                 'currency' => $quote->currency,
                 'total_amount' => $quote->total_amount,

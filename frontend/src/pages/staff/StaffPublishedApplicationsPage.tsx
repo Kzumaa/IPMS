@@ -20,12 +20,13 @@ export default function StaffPublishedApplicationsPage() {
     // but the backend will filter the actual results.
     // We can keep the dropdown as is, or filter it to only show relevant statuses.
     const publishedStatusOptions = [
-        'PUBLISHED',
-        'SUBSTANTIVE_CHECKING',
-        'GRANTED',
-        'CHANGE_REQUEST',
-        'CHANGE_CHECKING',
-        'DECLINED'
+        ApplicationStatus.PUBLISHED,
+        ApplicationStatus.SUB_EXAM_REQ,
+        ApplicationStatus.SUB_EXAM,
+        ApplicationStatus.WAITING_RESPONSE,
+        ApplicationStatus.GRANTED,
+        ApplicationStatus.UNDER_AMENDMENT,
+        ApplicationStatus.TERMINATED,
     ];
 
     useEffect(() => {

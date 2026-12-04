@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ApplicationRequest } from "../types/requestTypes";
 import RequestStatusBadge from "./RequestStatusBadge";
 import RequestTypeBadge from "./RequestTypeBadge";
+import { PaymentButton } from "../../payment/components";
 import {
   TransferTypeLabels,
   LicenseTypeLabels,
@@ -774,16 +775,18 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
         <h4 className="font-medium text-slate-900 dark:text-white">
           {t("request.termination.details")}
         </h4>
-        <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <dt className="text-sm text-slate-500 dark:text-slate-400">
-              {t("request.termination.effectiveDate")}
-            </dt>
-            <dd className="text-sm text-slate-900 dark:text-white">
-              {formatDate(termination.effective_date)}
-            </dd>
-          </div>
-        </dl>
+        {termination.effective_date && (
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <dt className="text-sm text-slate-500 dark:text-slate-400">
+                {t("request.termination.effectiveDate")}
+              </dt>
+              <dd className="text-sm text-slate-900 dark:text-white">
+                {formatDate(termination.effective_date)}
+              </dd>
+            </div>
+          </dl>
+        )}
         {termination.reason && (
           <div>
             <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
@@ -791,6 +794,59 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
             </dt>
             <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
               {termination.reason}
+            </dd>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSplitDetails = () => {
+    return (
+      <div className="space-y-4">
+        <h4 className="font-medium text-slate-900 dark:text-white">
+          {t("request.split.details", "Split Application Details")}
+        </h4>
+        <div>
+          <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+            {t("request.split.description", "Split Description")}
+          </dt>
+          <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg whitespace-pre-wrap">
+            {request.processing_notes || "-"}
+          </dd>
+        </div>
+      </div>
+    );
+  };
+
+  const renderWithdrawalDetails = () => {
+    if (!request.withdrawal) return null;
+    const { withdrawal } = request;
+
+    return (
+      <div className="space-y-4">
+        <h4 className="font-medium text-slate-900 dark:text-white">
+          {t("request.withdrawal.details", "Withdrawal Details")}
+        </h4>
+        {withdrawal.effective_date && (
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <dt className="text-sm text-slate-500 dark:text-slate-400">
+                {t("request.withdrawal.effectiveDate", "Effective Date")}
+              </dt>
+              <dd className="text-sm text-slate-900 dark:text-white">
+                {formatDate(withdrawal.effective_date)}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {withdrawal.reason && (
+          <div>
+            <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+              {t("request.withdrawal.reason", "Reason")}
+            </dt>
+            <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg whitespace-pre-wrap">
+              {withdrawal.reason}
             </dd>
           </div>
         )}
@@ -806,12 +862,16 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
         return renderAssignmentDetails();
       case "LICENSE":
         return renderLicenseDetails();
+      case "SPLIT":
+        return renderSplitDetails();
       case "COMPLAINT":
         return renderComplaintDetails();
       case "RENEWAL":
         return renderRenewalDetails();
       case "TERMINATION":
         return renderTerminationDetails();
+      case "WITHDRAWAL":
+        return renderWithdrawalDetails();
       default:
         return null;
     }
@@ -893,16 +953,29 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
               {t("request.feeQuote")}
             </h4>
             <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">
-                  {t("request.totalFee")}
-                </span>
-                <span className="text-lg font-semibold text-slate-900 dark:text-white">
-                  {formatCurrency(request.fee_quote.total_amount)}
-                </span>
-              </div>
-              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                {t("request.feeStatus")}: {request.fee_quote.status}
+              <div className="flex flex-wrap justify-between items-center gap-4">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {t("request.totalFee")}:
+                    </span>
+                    <span className="text-lg font-semibold text-slate-900 dark:text-white">
+                      {formatCurrency(request.fee_quote.total_amount)}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {t("request.feeStatus")}: {request.fee_quote.status}
+                  </div>
+                </div>
+                {["DRAFT", "PENDING", "FINAL"].includes(request.fee_quote.status) &&
+                  Number(request.fee_quote.total_amount) > 0 && (
+                    <PaymentButton
+                      feeQuoteId={request.fee_quote.id}
+                      amount={Number(request.fee_quote.total_amount)}
+                      currency={request.fee_quote.currency || "VND"}
+                      size="sm"
+                    />
+                  )}
               </div>
             </div>
           </div>

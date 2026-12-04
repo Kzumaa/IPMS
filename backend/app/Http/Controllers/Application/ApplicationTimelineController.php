@@ -19,6 +19,8 @@ class ApplicationTimelineController extends Controller
      */
     public function index(Request $request, Application $application): JsonResponse
     {
+        $this->authorize('view', $application);
+
         $events = collect();
 
         // 1. Application creation event
@@ -208,8 +210,12 @@ class ApplicationTimelineController extends Controller
             'requests.creator',
             'requests.processor',
             'requests.amendment',
+            'requests.assignment',
             'requests.license',
             'requests.complaint',
+            'requests.renewal',
+            'requests.termination',
+            'requests.withdrawal',
         ]);
 
         return $application->requests->map(function ($request) {
@@ -252,6 +258,9 @@ class ApplicationTimelineController extends Controller
             'SPLIT' => ['title' => 'Split Request', 'icon' => 'call_split'],
             'CONVERSION' => ['title' => 'Conversion Request', 'icon' => 'change_circle'],
             'COMPLAINT' => ['title' => 'Complaint', 'icon' => 'gavel'],
+            'RENEWAL' => ['title' => 'Renewal Request', 'icon' => 'autorenew'],
+            'TERMINATION' => ['title' => 'Termination Request', 'icon' => 'cancel'],
+            'WITHDRAWAL' => ['title' => 'Withdrawal Request', 'icon' => 'undo'],
         ];
 
         return $typeMap[$type] ?? ['title' => $type, 'icon' => 'description'];

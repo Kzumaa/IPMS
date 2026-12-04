@@ -382,9 +382,10 @@ class ApplicationService
             foreach ($original->priorityClaims as $claim) {
                 $newApplication->priorityClaims()->create([
                     'country_code' => $claim->country_code,
-                    'app_no' => $claim->app_no,
+                    'number' => $claim->number,
                     'filing_date' => $claim->filing_date,
                     'kind' => $claim->kind,
+                    'agreement_name' => $claim->agreement_name,
                 ]);
             }
 

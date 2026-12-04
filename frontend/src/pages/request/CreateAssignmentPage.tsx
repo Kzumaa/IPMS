@@ -16,7 +16,12 @@ const CreateAssignmentPage: React.FC = () => {
   const applicationId = parseInt(id || '0', 10);
 
   const handleSubmit = async (data: AssignmentFormData) => {
-    const result = await dispatch(createAssignment({ applicationId, data: data as CreateAssignmentDTO }));
+    const payload: CreateAssignmentDTO = {
+      ...data,
+      contract_number: data.contract_number || undefined,
+      contract_date: data.contract_date || undefined,
+    };
+    const result = await dispatch(createAssignment({ applicationId, data: payload }));
     if (createAssignment.fulfilled.match(result)) {
       navigate(`/app/applications/${applicationId}`);
     }

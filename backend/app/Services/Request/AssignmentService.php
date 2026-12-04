@@ -119,7 +119,7 @@ class AssignmentService extends BaseRequestService
             'role' => 'APPLICANT',
             'user_id' => $assignment->assignee_user_id,
             'is_primary' => $oldParty?->is_primary ?? true,
-            'snapshot_name' => $assignee->name,
+            'snapshot_name' => $assignee->full_name,
             'snapshot_email' => $assignee->email,
             'valid_from' => $now,
             'source_request_id' => $request->id,

@@ -67,6 +67,11 @@ class RequestFeeCatalogSeeder extends Seeder
             ['code' => 'PAT-REQ-TERMINATE', 'app_type' => 'PATENT', 'label' => 'Phí yêu cầu chấm dứt hiệu lực văn bằng', 'basis' => 'FIXED', 'unit_price' => 50000, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
             ['code' => 'UTL-REQ-TERMINATE', 'app_type' => 'UTILITY', 'label' => 'Phí yêu cầu chấm dứt hiệu lực văn bằng', 'basis' => 'FIXED', 'unit_price' => 50000, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
             ['code' => 'ID-REQ-TERMINATE', 'app_type' => 'INDUSTRIAL_DESIGN', 'label' => 'Phí yêu cầu chấm dứt hiệu lực văn bằng', 'basis' => 'FIXED', 'unit_price' => 50000, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
+
+            // Withdrawal fees (Yêu cầu rút đơn) - 0 VND (free)
+            ['code' => 'PAT-REQ-WITHDRAW', 'app_type' => 'PATENT', 'label' => 'Yêu cầu rút đơn', 'basis' => 'FIXED', 'unit_price' => 0, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
+            ['code' => 'UTL-REQ-WITHDRAW', 'app_type' => 'UTILITY', 'label' => 'Yêu cầu rút đơn', 'basis' => 'FIXED', 'unit_price' => 0, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
+            ['code' => 'ID-REQ-WITHDRAW', 'app_type' => 'INDUSTRIAL_DESIGN', 'label' => 'Yêu cầu rút đơn', 'basis' => 'FIXED', 'unit_price' => 0, 'unit_name' => 'đơn', 'law_version' => $law, 'effective_from' => $from],
         ];
 
         DB::table('fee_catalog')->upsert($rows, ['code', 'app_type', 'law_version']);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Staff;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
@@ -68,14 +69,13 @@ class StaffController extends Controller
             
             // Let's use whereIn.
             $query->whereIn('status', [
-                'PUBLISHED', 
-                'SUBSTANTIVE_CHECKING', 
-                'GRANTED',
-                // 'DECLINED' - risky if declined at formality. 
-                // Let's exclude DECLINED for "Published Applications" unless we can filter by previous status.
-                // For now, let's stick to active published states + Granted.
-                'CHANGE_REQUEST', // Post-grant
-                'CHANGE_CHECKING' // Post-grant
+                ApplicationStatus::PUBLISHED->value,
+                ApplicationStatus::SUB_EXAM_REQ->value,
+                ApplicationStatus::SUB_EXAM->value,
+                ApplicationStatus::WAITING_RESPONSE->value,
+                ApplicationStatus::GRANTED->value,
+                ApplicationStatus::UNDER_AMENDMENT->value,
+                ApplicationStatus::TERMINATED->value,
             ]);
         }
 
@@ -160,8 +160,11 @@ class StaffController extends Controller
         $stats = [
             'total_applications' => Application::count(),
             'assigned_to_me' => Application::where('current_assignee_id', $user->id)->count(),
-            'pending_formality_exam' => Application::where('status', 'FORMALITY_CHECKING')->count(),
-            'pending_substantive_exam' => Application::where('status', 'SUBSTANTIVE_CHECKING')->count(),
+            'pending_formality_exam' => Application::where('status', ApplicationStatus::FORMALITY_EXAM->value)->count(),
+            'pending_substantive_exam' => Application::whereIn('status', [
+                ApplicationStatus::SUB_EXAM_REQ->value,
+                ApplicationStatus::SUB_EXAM->value,
+            ])->count(),
             'by_status' => $byStatus,
             'by_type' => $byType,
             'by_class' => $byClass

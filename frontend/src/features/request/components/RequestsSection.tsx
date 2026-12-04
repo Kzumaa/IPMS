@@ -10,12 +10,16 @@ import {
   deleteSplit,
   deleteWithdrawal,
   deleteComplaint,
+  deleteRenewal,
+  deleteTermination,
   submitAmendment,
   submitAssignment,
   submitLicense,
   submitSplit,
   submitWithdrawal,
   submitComplaint,
+  submitRenewal,
+  submitTermination,
 } from '../store/requestSlice';
 import RequestList from './RequestList';
 import type { ApplicationRequest } from '../types/requestTypes';
@@ -50,6 +54,8 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
       SPLIT: deleteSplit,
       WITHDRAWAL: deleteWithdrawal,
       COMPLAINT: deleteComplaint,
+      RENEWAL: deleteRenewal,
+      TERMINATION: deleteTermination,
     };
 
     const action = deleteActions[request.type as keyof typeof deleteActions];
@@ -68,6 +74,8 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
       SPLIT: submitSplit,
       WITHDRAWAL: submitWithdrawal,
       COMPLAINT: submitComplaint,
+      RENEWAL: submitRenewal,
+      TERMINATION: submitTermination,
     };
 
     const action = submitActions[request.type as keyof typeof submitActions];
@@ -99,10 +107,12 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
   // Pre-grant statuses that allow withdrawal
   const preGrantStatuses: string[] = [
     ApplicationStatus.SUBMITTED,
-    ApplicationStatus.FORMALITY_CHECKING,
+    ApplicationStatus.FORMALITY_EXAM,
     ApplicationStatus.FORMALITY_PASSED,
     ApplicationStatus.PUBLISHED,
-    ApplicationStatus.SUBSTANTIVE_CHECKING,
+    ApplicationStatus.SUB_EXAM_REQ,
+    ApplicationStatus.SUB_EXAM,
+    ApplicationStatus.WAITING_RESPONSE,
   ];
   const canWithdraw = preGrantStatuses.includes(applicationStatus);
 
@@ -110,15 +120,22 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
   const terminalStatuses: string[] = [
     ApplicationStatus.DRAFT,
     ApplicationStatus.GRANTED,
-    ApplicationStatus.REFUSED,
+    ApplicationStatus.DECLINED,
     ApplicationStatus.WITHDRAWN,
+    ApplicationStatus.TERMINATED,
   ];
 
   // Split only available for non-terminal, non-draft statuses
   const canSplit = !terminalStatuses.includes(applicationStatus);
 
-  // Amendment available for submitted, non-terminal statuses
-  const canAmend = !terminalStatuses.includes(applicationStatus);
+  // Amendment available for submitted applications (including GRANTED, excluding DECLINED/WITHDRAWN/TERMINATED/DRAFT)
+  const nonAmendableStatuses: string[] = [
+    ApplicationStatus.DRAFT,
+    ApplicationStatus.DECLINED,
+    ApplicationStatus.WITHDRAWN,
+    ApplicationStatus.TERMINATED,
+  ];
+  const canAmend = !nonAmendableStatuses.includes(applicationStatus);
 
   // Assignment available for non-draft, non-withdrawn statuses
   const nonAssignableStatuses: string[] = [
@@ -189,7 +206,11 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
                       requestTypes.map(({ type, label, icon }) => (
                         <Link
                           key={type}
-                          to={`/app/applications/${applicationId}/requests/${type}/new`}
+                          to={
+                            type === 'amendments'
+                              ? `/app/applications/${applicationId}/amend`
+                              : `/app/applications/${applicationId}/requests/${type}/new`
+                          }
                           className="flex items-center px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
                           onClick={() => setShowCreateMenu(false)}
                         >

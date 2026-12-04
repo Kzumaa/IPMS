@@ -18,10 +18,9 @@ use Illuminate\Validation\ValidationException;
 class WithdrawalService extends BaseRequestService
 {
     /**
-     * Statuses that allow withdrawal (pre-grant statuses).
+     * Statuses that allow withdrawal (post-submission pre-grant statuses).
      */
     private const WITHDRAWABLE_STATUSES = [
-        ApplicationStatus::DRAFT,
         ApplicationStatus::SUBMITTED,
         ApplicationStatus::FORMALITY_EXAM,
         ApplicationStatus::FORMALITY_PASSED,

@@ -30,7 +30,7 @@ class PendingVersionResource extends JsonResource
             'creator' => $this->whenLoaded('creator', function () {
                 return [
                     'id' => $this->creator->id,
-                    'name' => $this->creator->name,
+                    'name' => $this->creator->full_name,
                     'email' => $this->creator->email,
                 ];
             }),

@@ -49,14 +49,23 @@ export interface RequestAttachment {
 }
 
 // Amendment Detail
+export interface PendingVersionInfo {
+  id: number;
+  version_number: number;
+  changed_fields: string[];
+  field_changes: Record<string, unknown>;
+  created_at?: string;
+}
+
 export interface AmendmentDetail {
-  section: AmendmentSection;
-  section_label: string;
+  section: AmendmentSection | string[];
+  section_label?: string;
   change_summary: string;
   field_name?: string;
   old_value?: string;
   new_value?: string;
   pending_version_id?: number;
+  pending_version?: PendingVersionInfo | null;
 }
 
 // Assignment Detail
@@ -105,7 +114,7 @@ export interface RenewalDetail {
 // Termination Detail
 export interface TerminationDetail {
   reason?: string;
-  effective_date: string;
+  effective_date?: string;
 }
 
 // Withdrawal Detail
