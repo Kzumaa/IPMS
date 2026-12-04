@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Payment;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Models\Application;
@@ -33,10 +34,22 @@ class PaymentController extends Controller
 
         $feeQuote = FeeQuote::with('application')->findOrFail($request->fee_quote_id);
 
-        // Check if fee quote is already paid
+        // Check if fee quote is already paid, superseded, or zero amount
         if ($feeQuote->status === 'PAID') {
             return response()->json([
                 'error' => 'This fee quote has already been paid',
+            ], 400);
+        }
+
+        if (in_array($feeQuote->status, ['SUPERSEDED', 'CANCELLED'], true)) {
+            return response()->json([
+                'error' => 'This fee quote has been superseded by a newer quote.',
+            ], 400);
+        }
+
+        if ((float) $feeQuote->total_amount <= 0) {
+            return response()->json([
+                'error' => 'No payment is required for a zero-amount fee quote.',
             ], 400);
         }
 
@@ -46,6 +59,12 @@ class PaymentController extends Controller
             return response()->json([
                 'error' => 'You are not authorized to pay for this application',
             ], 403);
+        }
+
+        if ($application->status === ApplicationStatus::DRAFT) {
+            return response()->json([
+                'error' => 'Please submit the application before paying fees.',
+            ], 400);
         }
 
         $result = $this->paymentService->createCheckoutSession(

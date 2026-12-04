@@ -2,64 +2,92 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { fetchApplications } from "../features/application/store/applicationSlice";
 import { fetchMyPayments } from "../features/payment/store/paymentSlice";
+import { applicationService } from "../features/application/services/applicationService";
 import {
   PaymentButton,
   PaymentStatusBadge,
 } from "../features/payment/components";
+import { RequestTypeLabels, type RequestType } from "../features/request/types/enums";
 import type { FeeQuote } from "../features/application/types/applicationTypes";
 import type { Payment } from "../features/payment/types/paymentTypes";
 
-interface FeeQuoteWithApplication extends FeeQuote {
-  filing_number?: string | null;
-  application_title?: string;
-}
+const getRequestSlug = (type: string): string => {
+  const slugs: Record<string, string> = {
+    AMENDMENT: "amendments",
+    ASSIGNMENT: "assignments",
+    LICENSE: "licenses",
+    SPLIT: "splits",
+    WITHDRAWAL: "withdrawals",
+    COMPLAINT: "complaints",
+    RENEWAL: "renewals",
+    TERMINATION: "terminations",
+  };
+  return slugs[type] || "amendments";
+};
 
 const FeesPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
-  const { applications, loading: appLoading } = useAppSelector(
-    (state) => state.application,
-  );
   const { payments, loading: paymentLoading } = useAppSelector(
     (state) => state.payment,
   );
 
+  const [quotes, setQuotes] = useState<FeeQuote[]>([]);
+  const [quotesLoading, setQuotesLoading] = useState(true);
+  const [quotesError, setQuotesError] = useState<string | null>(null);
+  const [expandedQuoteIds, setExpandedQuoteIds] = useState<Record<number, boolean>>({});
   const [activeTab, setActiveTab] = useState<"unpaid" | "paid" | "history">(
     "unpaid",
   );
 
   useEffect(() => {
-    dispatch(fetchApplications({ page: 1, per_page: 100 }));
+    let isMounted = true;
+    setQuotesLoading(true);
+    setQuotesError(null);
+    applicationService
+      .getMyFeeQuotes()
+      .then((res) => {
+        if (isMounted) {
+          setQuotes(res.data || []);
+        }
+      })
+      .catch((err: unknown) => {
+        if (isMounted) {
+          const msg = (err as { message?: string })?.message || "Failed to load fee quotes";
+          setQuotesError(msg);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setQuotesLoading(false);
+        }
+      });
+
     dispatch(fetchMyPayments());
+    return () => {
+      isMounted = false;
+    };
   }, [dispatch]);
 
-  // Extract and categorize fee quotes from applications
+  // Categorize active fee quotes from dedicated /api/fee-quotes endpoint
   const { unpaidQuotes, paidQuotes, stats } = useMemo(() => {
-    const unpaid: FeeQuoteWithApplication[] = [];
-    const paid: FeeQuoteWithApplication[] = [];
+    const unpaid: FeeQuote[] = [];
+    const paid: FeeQuote[] = [];
     let totalUnpaid = 0;
     let totalPaid = 0;
 
-    applications.forEach((app) => {
-      if (app.fee_quotes && app.fee_quotes.length > 0) {
-        app.fee_quotes.forEach((quote) => {
-          const quoteWithApp: FeeQuoteWithApplication = {
-            ...quote,
-            application_id: quote.application_id ?? app.id,
-            filing_number: app.filing_number || `APP-${app.id}`,
-            application_title: app.title,
-          };
-
-          if (quote.status === "PAID") {
-            paid.push(quoteWithApp);
-            totalPaid += parseFloat(String(quote.total_amount)) || 0;
-          } else if (["DRAFT", "PENDING", "FINAL"].includes(quote.status)) {
-            unpaid.push(quoteWithApp);
-            totalUnpaid += parseFloat(String(quote.total_amount)) || 0;
-          }
-        });
+    quotes.forEach((quote) => {
+      const amount = parseFloat(String(quote.total_amount)) || 0;
+      if (quote.status === "PAID") {
+        paid.push(quote);
+        totalPaid += amount;
+      } else if (
+        ["DRAFT", "PENDING", "FINAL"].includes(quote.status) &&
+        amount > 0
+      ) {
+        unpaid.push(quote);
+        totalUnpaid += amount;
       }
     });
 
@@ -74,7 +102,11 @@ const FeesPage: React.FC = () => {
         paymentCount: payments.length,
       },
     };
-  }, [applications, payments.length]);
+  }, [quotes, payments.length]);
+
+  const toggleQuoteLines = (quoteId: number) => {
+    setExpandedQuoteIds((prev) => ({ ...prev, [quoteId]: !prev[quoteId] }));
+  };
 
   const formatCurrency = (amount: number, currency: string = "VND") => {
     const locale = i18n.language === 'vi' ? 'vi-VN' : 'en-US';
@@ -91,7 +123,30 @@ const FeesPage: React.FC = () => {
     });
   };
 
-  const loading = appLoading || paymentLoading;
+  const renderQuoteDescription = (quote: FeeQuote) => {
+    const reqType = quote.request?.type || quote.request_type;
+    if (quote.request_id && reqType) {
+      const reqLabel =
+        RequestTypeLabels[reqType as RequestType] || reqType;
+      return (
+        <div>
+          <Link
+            to={`/app/applications/${quote.application_id}/requests/${getRequestSlug(reqType)}/${quote.request_id}`}
+            className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+          >
+            {t("request.title", "Request")}: {reqLabel} (#{quote.request_id})
+          </Link>
+        </div>
+      );
+    }
+    return (
+      <span className="font-medium text-slate-900 dark:text-white">
+        {t("payment.applicationFee")} v{quote.version}
+      </span>
+    );
+  };
+
+  const loading = quotesLoading || paymentLoading;
 
   return (
     <div className="flex flex-1 flex-col p-6">
@@ -282,48 +337,71 @@ const FeesPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {unpaidQuotes.map((quote) => (
-                        <tr
-                          key={quote.id}
-                          className="bg-white dark:bg-[#111521] border-b dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors"
-                        >
-                          <td className="px-6 py-4">
-                            <Link
-                              to={`/app/applications/${quote.application_id}`}
-                              className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                            >
-                              {quote.filing_number}
-                            </Link>
-                            <p className="text-xs text-slate-500 mt-1 truncate max-w-xs">
-                              {quote.application_title}
-                            </p>
-                          </td>
-                          <td className="px-6 py-4">
-                            {t("payment.applicationFee")} v{quote.version}
-                            {quote.lines && quote.lines.length > 0 && (
-                              <p className="text-xs text-slate-500 mt-1">
-                                {quote.lines.length} {t('payment.feeItems')}
-                              </p>
+                      {unpaidQuotes.map((quote) => {
+                        const isExpanded = !!expandedQuoteIds[quote.id];
+                        return (
+                          <React.Fragment key={quote.id}>
+                            <tr className="bg-white dark:bg-[#111521] border-b dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                              <td className="px-6 py-4">
+                                <Link
+                                  to={`/app/applications/${quote.application_id}`}
+                                  className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                >
+                                  {quote.application?.filing_number || `APP-${quote.application_id}`}
+                                </Link>
+                                <p className="text-xs text-slate-500 mt-1 truncate max-w-xs">
+                                  {quote.application?.title}
+                                </p>
+                              </td>
+                              <td className="px-6 py-4">
+                                {renderQuoteDescription(quote)}
+                                {quote.lines && quote.lines.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleQuoteLines(quote.id)}
+                                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline mt-1 flex items-center gap-1"
+                                  >
+                                    <span>{quote.lines.length} {t('payment.feeItems')}</span>
+                                    <span className="material-symbols-outlined !text-sm">
+                                      {isExpanded ? 'expand_less' : 'expand_more'}
+                                    </span>
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
+                                {formatCurrency(quote.total_amount, quote.currency)}
+                              </td>
+                              <td className="px-6 py-4">
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
+                                  {quote.status}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 text-right">
+                                <PaymentButton
+                                  feeQuoteId={quote.id}
+                                  amount={quote.total_amount}
+                                  currency={quote.currency}
+                                  size="sm"
+                                />
+                              </td>
+                            </tr>
+                            {isExpanded && quote.lines && quote.lines.length > 0 && (
+                              <tr className="bg-slate-50/70 dark:bg-slate-800/40 border-b dark:border-slate-800">
+                                <td colSpan={5} className="px-6 py-3">
+                                  <div className="space-y-1 text-xs">
+                                    {quote.lines.map((line) => (
+                                      <div key={line.id} className="flex justify-between text-slate-600 dark:text-slate-300">
+                                        <span>{line.label} ({line.units} × {formatCurrency(line.unit_price, quote.currency)})</span>
+                                        <span className="font-medium">{formatCurrency(line.amount, quote.currency)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
                             )}
-                          </td>
-                          <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
-                            {formatCurrency(quote.total_amount, quote.currency)}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
-                              {quote.status}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            <PaymentButton
-                              feeQuoteId={quote.id}
-                              amount={quote.total_amount}
-                              currency={quote.currency}
-                              size="sm"
-                            />
-                          </td>
-                        </tr>
-                      ))}
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -359,38 +437,66 @@ const FeesPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {paidQuotes.map((quote) => (
-                        <tr
-                          key={quote.id}
-                          className="bg-white dark:bg-[#111521] border-b dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors"
-                        >
-                          <td className="px-6 py-4">
-                            <Link
-                              to={`/app/applications/${quote.application_id}`}
-                              className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                            >
-                              {quote.filing_number}
-                            </Link>
-                            <p className="text-xs text-slate-500 mt-1 truncate max-w-xs">
-                              {quote.application_title}
-                            </p>
-                          </td>
-                          <td className="px-6 py-4">
-                            {t("payment.applicationFee")} v{quote.version}
-                          </td>
-                          <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
-                            {formatCurrency(quote.total_amount, quote.currency)}
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                              <span className="material-symbols-outlined mr-1 !text-sm">
-                                check_circle
-                              </span>
-                              {t("payment.statuses.COMPLETED")}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {paidQuotes.map((quote) => {
+                        const isExpanded = !!expandedQuoteIds[quote.id];
+                        return (
+                          <React.Fragment key={quote.id}>
+                            <tr className="bg-white dark:bg-[#111521] border-b dark:border-slate-800 hover:bg-slate-50/50 dark:hover:bg-slate-800/50 transition-colors">
+                              <td className="px-6 py-4">
+                                <Link
+                                  to={`/app/applications/${quote.application_id}`}
+                                  className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                                >
+                                  {quote.application?.filing_number || `APP-${quote.application_id}`}
+                                </Link>
+                                <p className="text-xs text-slate-500 mt-1 truncate max-w-xs">
+                                  {quote.application?.title}
+                                </p>
+                              </td>
+                              <td className="px-6 py-4">
+                                {renderQuoteDescription(quote)}
+                                {quote.lines && quote.lines.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleQuoteLines(quote.id)}
+                                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline mt-1 flex items-center gap-1"
+                                  >
+                                    <span>{quote.lines.length} {t('payment.feeItems')}</span>
+                                    <span className="material-symbols-outlined !text-sm">
+                                      {isExpanded ? 'expand_less' : 'expand_more'}
+                                    </span>
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
+                                {formatCurrency(quote.total_amount, quote.currency)}
+                              </td>
+                              <td className="px-6 py-4">
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300">
+                                  <span className="material-symbols-outlined mr-1 !text-sm">
+                                    check_circle
+                                  </span>
+                                  {t("payment.statuses.COMPLETED")}
+                                </span>
+                              </td>
+                            </tr>
+                            {isExpanded && quote.lines && quote.lines.length > 0 && (
+                              <tr className="bg-slate-50/70 dark:bg-slate-800/40 border-b dark:border-slate-800">
+                                <td colSpan={4} className="px-6 py-3">
+                                  <div className="space-y-1 text-xs">
+                                    {quote.lines.map((line) => (
+                                      <div key={line.id} className="flex justify-between text-slate-600 dark:text-slate-300">
+                                        <span>{line.label} ({line.units} × {formatCurrency(line.unit_price, quote.currency)})</span>
+                                        <span className="font-medium">{formatCurrency(line.amount, quote.currency)}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

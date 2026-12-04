@@ -48,7 +48,7 @@ class ApplicationController extends Controller
             'per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
-        $query = Application::with(['metrics', 'parties', 'feeQuotes'])
+        $query = Application::with(['metrics', 'parties', 'feeQuotes.request', 'feeQuotes.lines'])
             ->where('created_by', Auth::id());
 
         if (!empty($validated['status'])) {
@@ -162,7 +162,8 @@ class ApplicationController extends Controller
             'metrics', 
             'parties', 
             'attachments.file', 
-            'feeQuotes', 
+            'feeQuotes.request',
+            'feeQuotes.lines', 
             'priorityClaims', 
             'pctInfo', 
             'sntcInfo', 
@@ -182,7 +183,8 @@ class ApplicationController extends Controller
             'attachments' => function ($query) {
                 $query->where('is_current', true)->with('file');
             },
-            'feeQuotes',
+            'feeQuotes.request',
+            'feeQuotes.lines',
             'priorityClaims',
             'ipcClasses',
             'locarnoClasses',
@@ -233,7 +235,8 @@ class ApplicationController extends Controller
             'metrics', 
             'parties', 
             'attachments.file', 
-            'feeQuotes', 
+            'feeQuotes.request',
+            'feeQuotes.lines', 
             'priorityClaims', 
             'pctInfo', 
             'sntcInfo', 
@@ -260,20 +263,58 @@ class ApplicationController extends Controller
 
     public function updateMetrics(Request $request, $id)
     {
-        $application = Application::findOrFail($id);
+        $application = Application::with(['ipcClasses', 'locarnoClasses'])->findOrFail($id);
         $this->authorize('update', $application);
 
         $validated = $request->validate([
-            'description_pages' => 'integer|min:0',
-            'claims_independent' => 'integer|min:0',
-            'claims_total' => 'integer|min:0',
-            'drawings_images' => 'integer|min:0',
-            'ipc_groups' => 'integer|min:0',
-            'id_variants' => 'integer|min:0',
-            'id_images_per_variant' => 'integer|min:0',
-            'has_priority' => 'boolean',
-            'priority_count' => 'integer|min:0',
+            'description_pages' => 'nullable|integer|min:0',
+            'abstract_pages' => 'nullable|integer|min:0',
+            'claims_independent' => 'nullable|integer|min:0',
+            'claims_total' => 'nullable|integer|min:0',
+            'drawings_images' => 'nullable|integer|min:0',
+            'ipc_groups' => 'nullable|integer|min:0',
+            'id_variants' => 'nullable|integer|min:0',
+            'id_images_per_variant' => 'nullable|integer|min:0',
+            'has_priority' => 'nullable|boolean',
+            'priority_count' => 'nullable|integer|min:0',
+            'is_user_classified' => 'nullable|boolean',
         ]);
+
+        $claimsIndependent = (int) ($validated['claims_independent'] ?? 0);
+        $claimsTotal = (int) ($validated['claims_total'] ?? 0);
+        if ($claimsTotal > 0 && $claimsIndependent > $claimsTotal) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'claims_independent' => 'Independent claims cannot exceed total claims.',
+            ]);
+        }
+
+        // Coalesce nullable integer fields to 0 to satisfy non-nullable DB columns
+        $integerFields = [
+            'description_pages',
+            'abstract_pages',
+            'claims_independent',
+            'claims_total',
+            'drawings_images',
+            'id_variants',
+            'id_images_per_variant',
+            'priority_count',
+        ];
+        foreach ($integerFields as $field) {
+            if (array_key_exists($field, $validated)) {
+                $validated[$field] = (int) ($validated[$field] ?? 0);
+            }
+        }
+
+        if (array_key_exists('has_priority', $validated)) {
+            $validated['has_priority'] = (bool) ($validated['has_priority'] ?? false);
+        }
+
+        // Derive self-classification authoritatively from persisted IPC / Locarno classes
+        $userIpcCount = $application->ipcClasses->where('assigned_by_type', '!=', 'STAFF')->count();
+        $userLocarnoCount = $application->locarnoClasses->where('assigned_by_type', '!=', 'STAFF')->count();
+        $totalClassCount = $application->ipcClasses->count() + $application->locarnoClasses->count();
+        $validated['ipc_groups'] = $totalClassCount;
+        $validated['is_user_classified'] = ($userIpcCount + $userLocarnoCount) > 0;
 
         $metrics = $this->applicationService->updateMetrics($application, $validated);
 

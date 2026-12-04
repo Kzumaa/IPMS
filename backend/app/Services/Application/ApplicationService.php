@@ -197,15 +197,20 @@ class ApplicationService
             ]);
         }
 
-        // 2. Generate Fee Quote only if no unpaid quote exists
-        // Check if there's already an unpaid fee quote (DRAFT or FINAL status)
-        $existingUnpaidQuote = $application->feeQuotes()
-            ->whereIn('status', ['DRAFT', 'FINAL'])
-            ->first();
+        // 2. Generate a finalized PENDING fee quote reflecting final submitted metrics
+        // (QuoteGenerator automatically supersedes any prior unpaid DRAFT/PENDING/FINAL application quotes)
+        $hasPaidAppQuote = $application->feeQuotes()
+            ->whereNull('request_id')
+            ->where('status', 'PAID')
+            ->exists();
 
-        if (!$existingUnpaidQuote) {
-            // Only generate if no unpaid quote exists
-            $this->quoteGenerator->generate($application, 'TT263-2016');
+        if (!$hasPaidAppQuote) {
+            $this->quoteGenerator->generate(
+                $application->fresh(['metrics']),
+                'TT263-2016',
+                'VND',
+                'PENDING'
+            );
         }
 
         return DB::transaction(function () use ($application) {

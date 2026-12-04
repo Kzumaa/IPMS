@@ -68,6 +68,7 @@ class ApplicationPartyController extends Controller
 
         $validated = $request->validate([
             'role' => 'nullable|in:APPLICANT,INVENTOR,REPRESENTATIVE',
+            'user_id' => 'nullable|exists:users,id',
             'snapshot_name' => 'nullable|string|max:500',
             'snapshot_address' => 'nullable|string',
             'snapshot_email' => 'nullable|email|max:255',

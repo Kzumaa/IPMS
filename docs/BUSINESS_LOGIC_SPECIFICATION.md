@@ -210,7 +210,7 @@ stateDiagram-v2
     WAITING_RESPONSE --> WITHDRAWN: Approve WITHDRAWAL
 ```
 
-> **Virtual Status `WAITING_FOR_PAYMENT`:** Not stored in `applications.status`. `ApplicationResource` dynamically overrides the serialized `status` to `'WAITING_FOR_PAYMENT'` whenever the `feeQuotes` relationship is loaded and contains at least one quote with `status` in `['DRAFT', 'PENDING', 'FINAL']`.
+> **Virtual Status `WAITING_FOR_PAYMENT`:** Not stored in `applications.status`. `ApplicationResource` dynamically overrides the serialized `status` to `'WAITING_FOR_PAYMENT'` for **non-`DRAFT`** applications whenever the `feeQuotes` relationship is loaded and contains at least one active unpaid quote (`status` in `['DRAFT', 'PENDING', 'FINAL']`, excluding `SUPERSEDED`) with `total_amount > 0`.
 
 ### 5.2 State Transition Matrix
 
@@ -263,19 +263,19 @@ stateDiagram-v2
   - `title` is required (max 500 chars FE / 1000 chars BE).
   - `PATENT` / `UTILITY` applications support 5-part **IPC Classification** (`section`-`class`-`subclass`-`group`/`subgroup`) and optional **PCT Info** (`pct_number`, `pct_filing_date`, optional `pct_publication_date`).
   - `INDUSTRIAL_DESIGN` applications support 2-part **Locarno Classification** (`class_no`-`subclass_no` + `field_of_use`) and optional **SNTC / State Budget Task** info (`managing_agency_name`, `task_name`, `task_code`).
-- **`BR-APP-02` (Step 1 — Priority Claims)**: Users may attach zero or more priority claims (`kind`: `VN_FIRST`, `PARIS`, `OTHER`; `number`, `filing_date`, 2-char `country_code`, optional `agreement_name`). Saving syncs `metrics.priority_count` and `metrics.has_priority`.
-- **`BR-APP-03` (Step 1 — Self-Classification Flag)**: Whenever an applicant supplies at least one IPC or Locarno class during creation or update, the backend sets `metrics.ipc_groups = count` and `metrics.is_user_classified = true`, waiving the 100,000 VND classification fee.
+- **`BR-APP-02` (Step 1 — Priority Claims)**: Users may attach zero or more priority claims (`kind`: `VN_FIRST`, `PARIS`, `OTHER`; `number`, `filing_date`, 2-char `country_code`, optional `agreement_name`). In the FE (`basicInfoSchema`), checking `has_priority_claim` requires at least 1 valid priority claim; saving syncs `metrics.priority_count` and `metrics.has_priority`.
+- **`BR-APP-03` (Step 1 — Self-Classification Flag)**: Whenever an applicant supplies at least one IPC or Locarno class during creation or update, the backend sets `metrics.ipc_groups = count` and `metrics.is_user_classified = true`, waiving the 100,000 VND classification fee. `ApplicationController::updateMetrics()` also derives `ipc_groups` and `is_user_classified` authoritatively from persisted classifications so client payloads cannot spoof self-classification status.
 - **`BR-APP-04` (Step 2 — Party Rules)**:
   - Each application requires **1 to 3 Applicants** and **1 to 3 Inventors**.
-  - The primary applicant is auto-populated from the logged-in user and cannot be removed in the wizard.
-  - Required per party in FE: `name`, `address`, `nationality`, `email`, `phone`; optional: `country_code`, `id_number`, `id_type` (`CMND`, `CCCD`, `PASSPORT`, `OTHER`).
-- **`BR-APP-05` (Step 3 — Mandatory & Conditional Attachments)**:
+  - The primary applicant is auto-populated from the logged-in user (preserving `user_id`), cannot be removed in the wizard, and can be copied into the Inventors list via the `"Primary Applicant is also an Inventor/Author"` (`applicant_is_inventor`) toggle; Step 2 syncs DB-returned party `id`s after saving and filters duplicate selections in `UserSearch`.
+  - Required per **Applicant** (`partySchema`): `name`, `address`, `nationality`, `email`, `phone`; for **Inventors** (`inventorSchema`), `email` and `phone` are **optional**. Optional fields for both: `country_code`, `id_number`, `id_type` (`CMND`, `CCCD`, `PASSPORT`, `OTHER`).
+- **`BR-APP-05` (Step 3 — Mandatory & Conditional Attachments & Metrics Validation)**:
   - `PATENT` / `UTILITY`: Must include at least one `DESCRIPTION`, `CLAIMS`, and `ABSTRACT` (optional `DRAWINGS`).
   - `INDUSTRIAL_DESIGN`: Must include at least one `ID_DESCRIPTION` and `ID_PHOTOS_SET`.
-  - **Conditional Priority Document**: If `metrics.priority_count > 0`, at least one `PRIORITY_DOC` attachment is mandatory before submission.
-  - Client-side upload size limit is **10 MB** per file (`AttachmentsStep.tsx`).
-- **`BR-APP-06` (Automated PDF Metric Analysis)**: `POST /api/applications/{id}/analyze` inspects current `application/pdf` attachments using `Imagick` (page count) and `Ghostscript` (regex `/^\s*\d+\./m` on `CLAIMS` text) to populate `description_pages`, `drawings_images`, `id_images_per_variant`, and `claims_total` (defaulting `claims_independent = 1`).
-- **`BR-APP-07` (Submission Transaction)**: `POST /api/applications/{id}/submit` validates required files (persisting failures to `file_validation_results` on error), generates a `TT263-2016` fee quote if no unpaid `DRAFT`/`FINAL` quote exists, transitions status `DRAFT -> SUBMITTED`, sets `filing_date`/`submitted_at`, records statutory `deadlines`, creates Version `1`, and auto-assigns an active `FORMALITY_OFFICER`.
+  - **Conditional Priority Document**: If `metrics.priority_count > 0`, at least one `PRIORITY_DOC` attachment is mandatory before advancing or submitting.
+  - Step 3 enforces inline validation (no browser `alert()`): required files must be uploaded and required metrics must be valid (`description_pages >= 1`, `claims_total >= 1`, `claims_independent >= 1`, `claims_independent <= claims_total`, `abstract_pages >= 1` for Patent/Utility; `id_variants >= 1`, `id_images_per_variant >= 1` for Industrial Design). Clicking `Next` auto-saves metrics before entering Step 4. Client-side upload limit is **10 MB** per file (`AttachmentsStep.tsx`).
+- **`BR-APP-06` (Automated PDF Metric Analysis)**: `POST /api/applications/{id}/analyze` (triggered from Step 3's `"Auto-Analyze PDFs"` button) inspects current `application/pdf` attachments using `Imagick` (page count) and `Ghostscript` (regex `/^\s*\d+\./m` on `CLAIMS` text) to populate `description_pages`, `abstract_pages`, `drawings_images`, `id_images_per_variant`, and `claims_total` (defaulting `claims_independent = 1`), and cleans up temporary files afterward.
+- **`BR-APP-07` (Fee Calculation & Submission Transaction)**: Step 4 (`ReviewStep.tsx`) blocks fee calculation until pre-fee validations pass and automatically generates an active draft quote once on entry. `POST /api/applications/{id}/submit` validates required files (persisting failures to `file_validation_results` on error), generates a finalized `PENDING` `TT263-2016` fee quote (superseding any prior unpaid `DRAFT`/`FINAL` application quote if no `PAID` application quote exists), transitions status `DRAFT -> SUBMITTED`, sets `filing_date`/`submitted_at`, records statutory `deadlines`, creates Version `1`, and auto-assigns an active `FORMALITY_OFFICER`.
 
 ### 6.3 Examination, Classification, Publication & Granting
 - **`BR-EXAM-01` (Amendment Freeze Lock)**: While `status === UNDER_AMENDMENT`, staff cannot complete formality examination, complete substantive examination, or issue a decision.
@@ -304,9 +304,10 @@ stateDiagram-v2
 
 ### 7.1 Quote Engine Mechanics (`QuoteGenerator`)
 - **Law Version & Currency**: `TT263-2016`, currency `VND`.
-- **Evaluation**: `QuoteGenerator` iterates `fee_rules` for `TT263-2016`, matches `fee_catalog` by `(fee_code, app_type)`, and safely evaluates `expression` (supporting `max`, `min`, `ceil`, `floor`, arithmetic, and ternary `?:`) using `application_metrics`:
+- **Evaluation**: `QuoteGenerator` runs inside `DB::transaction`, excludes request-only fee codes (`*-REQ-*`), iterates `fee_rules` for `TT263-2016`, matches `fee_catalog` by `(fee_code, app_type)`, and safely evaluates `expression` (supporting `max`, `min`, `ceil`, `floor`, arithmetic, and ternary `?:`) using `application_metrics`:
   `description_pages`, `claims_independent`, `claims_total`, `drawings_images`, `ipc_groups`, `id_variants`, `id_images_per_variant`, `priority_count`, `is_user_classified`.
-- Lines with `units > 0` are persisted as `FeeQuoteLine` entries on a versioned `FeeQuote` (`status = DRAFT`).
+- **Single Active Unpaid Quote (`SUPERSEDED`)**: Whenever `QuoteGenerator::generate()` generates a new application quote (`request_id IS NULL`), any prior unpaid application quotes (`status` in `['DRAFT', 'PENDING', 'FINAL']`) are transitioned to `'SUPERSEDED'` and excluded from active payment lists.
+- Lines with `units > 0` are persisted as `FeeQuoteLine` entries on an incrementing-version `FeeQuote` (`DRAFT` during pre-submission drafting, or `PENDING` when finalized upon submission or post-classification recalculation).
 
 ### 7.2 Application Fee Schedule (`TT263-2016`)
 
@@ -332,7 +333,8 @@ stateDiagram-v2
 | `INDUSTRIAL_DESIGN` | `ID-GRANT-CERT-ADD-VARIANT` | Lệ phí cấp VBBH từ phương án thứ 2 trở đi | 100,000 | `max(0, id_variants-1)` |
 | `INDUSTRIAL_DESIGN` | `ID-PUBLICATION-GRANT-BASE` | Phí công bố QĐ cấp VBBH (hình đầu tiên) | 120,000 | `1` |
 | `INDUSTRIAL_DESIGN` | `ID-PUBLICATION-GRANT-ADDL-IMAGE` | Phí công bố QĐ cấp VBBH từ hình thứ 2 trở đi | 60,000 | `max(0, id_variants*id_images_per_variant - 1)` |
-| `INDUSTRIAL_DESIGN` | `ID-REQ-RENEWAL` *(in `fee_rules`)* | Lệ phí gia hạn hiệu lực | 100,000 | `id_variants` *(Note: seeded in `fee_rules`, so `QuoteGenerator` includes it during application quoting if `id_variants > 0`)* |
+
+> **Note:** `ID-REQ-RENEWAL` was removed from `FeeRulesSeeder` (and `QuoteGenerator` skips `*-REQ-*` rules) so renewal fees are only billed on explicit `RENEWAL` requests.
 
 ### 7.3 Post-Filing & Post-Grant Request Fee Schedule (`RequestFeeCatalogSeeder`)
 All codes exist per IP prefix (`PAT-`, `UTL-`, `ID-`) under `TT263-2016`:
@@ -363,7 +365,7 @@ Base fee = **100,000 VND**:
 | Years 16 – 20 | `2.5x` | 250,000 | `PATENT` only |
 
 ### 7.5 Payment Lifecycle Business Rules
-- **`BR-PAY-01` (Checkout Creation)**: `POST /api/payments/checkout` (for `FeeQuote`) and `POST /api/payments/maintenance/{scheduleId}/checkout` (for `MaintenanceSchedule`) require `application.created_by === user.id`, create a `PENDING` `Payment` (`method = STRIPE`, `expires_at = now + 30 minutes`), and redirect to Stripe Hosted Checkout (`currency = vnd`, `payment_method_types = ['card']`).
+- **`BR-PAY-01` (Checkout Creation)**: `POST /api/payments/checkout` (for `FeeQuote`) and `POST /api/payments/maintenance/{scheduleId}/checkout` (for `MaintenanceSchedule`) require `application.created_by === user.id`, reject `SUPERSEDED`/`CANCELLED` quotes, reject `<= 0` amounts, reject unsubmitted `DRAFT` applications (`422`), create a `PENDING` `Payment` (`method = STRIPE`, `expires_at = now + 30 minutes`), and redirect to Stripe Hosted Checkout (`currency = vnd`, `payment_method_types = ['card']`).
 - **`BR-PAY-02` (Idempotent Webhook Processing)**: `POST /api/webhooks/stripe` verifies `Stripe-Signature` and deduplicates by `event_id` in `stripe_webhook_logs`. Handled events:
   - `checkout.session.completed` (when `payment_status === 'paid'`) -> marks `Payment` `COMPLETED`, sets `paid_at`, and executes side effects.
   - `checkout.session.expired` -> marks `Payment` `EXPIRED`.
@@ -447,7 +449,7 @@ Base fee = **100,000 VND**:
 | `/app/applications/:id/requests/*/new` | `Create*Page.tsx` | Dedicated request creation pages (`assignments`, `licenses`, `splits`, `complaints`, `renewals`, `terminations`, `withdrawals`) |
 | `/app/applications/:id/requests/:type/:requestId` | `RequestDetailPage.tsx` | Request details, diff view (amendment), submit/delete actions |
 | `/app/assets` | `AssetsPage.tsx` | "My Titles" (`GRANTED` owned) & "Licensed to Me" (`LICENSE` approved), expiry warnings (`<=180` days), quick License action |
-| `/app/fees` | `FeesPage.tsx` | 3 tabs: Unpaid Fees (`Pay` button), Paid Fees, and Stripe Payment History |
+| `/app/fees` | `FeesPage.tsx` | Consumes `GET /api/fee-quotes`; 3 tabs: Unpaid Fees (`Pay` button, hidden on `DRAFT` apps/`0 VND`), Paid Fees, and Stripe Payment History, with request labels/links & expandable fee lines |
 | `/app/payments/success`, `.../cancel` | `PaymentSuccessPage.tsx`, `PaymentCancelPage.tsx` | Stripe Checkout return handlers + synchronous payment status check |
 
 ### 9.2 Staff Portal (`/staff/*`)
@@ -470,7 +472,7 @@ Base fee = **100,000 VND**:
 
 ## 10. As-Is Audit — Gap, Bug & Discrepancy Register
 
-The following discrepancies between intended business logic and current implementation were audited across Backend and Frontend (`GAP-01` through `GAP-15` resolved; `GAP-16` remains open for product roadmap prioritization):
+The following discrepancies between intended business logic and current implementation were audited across Backend and Frontend (`GAP-01` through `GAP-15` and `GAP-17` through `GAP-21` resolved; `GAP-16` remains open for product roadmap prioritization):
 
 | ID | Layer | Severity | Status | Summary of Defect / Gap & Resolution | Code Reference |
 |---|---|---|---|---|---|
@@ -490,3 +492,8 @@ The following discrepancies between intended business logic and current implemen
 | `GAP-14` | BE | **Medium** | **Resolved** | Delegated `COMPLAINT` examination start in `RequestExaminationController::startExamination()` to `ComplaintService::startExamination()` so application status transitions to `CHECKING_COMPLAINT`, and logged `RequestExaminationRecord` in `resolveComplaint()`. | `Staff/RequestExaminationController.php`, `ComplaintService.php` |
 | `GAP-15` | FE | **Medium** | **Resolved** | Fixed `expiry_date` in `CreateRenewalPage`, Locarno fields (`class_no`/`subclass_no`/`field_of_use`) in `ClassificationAssignmentModal`, added `SPLIT`/`WITHDRAWAL`/`RENEWAL`/`TERMINATION`/`COMPLAINT` support across `RequestDetailPage`, `RequestDetail`, `RequestList`, `RequestsSection`, and `StaffRequestDetailPage`, and upgraded `AssignmentForm` with auto-filled assignor + `LicenseeSearch`. | `CreateRenewalPage.tsx`, `ClassificationAssignmentModal.tsx`, `RequestDetailPage.tsx`, `RequestDetail.tsx`, `StaffRequestDetailPage.tsx`, `AssignmentForm.tsx` |
 | `GAP-16` | FE/BE | **Low** | **Open (Roadmap)** | Dormant / incomplete features: `UTILITY` hidden in wizard dropdown; `CONVERSION` request enum unimplemented; `CozeChat.tsx`, `CreateAmendmentPage.tsx`, `StaffReportsPage.tsx`, `MaintenanceCheckout` UI, `Refund` UI, and `compareVersions` UI are built partially or unmounted; `MaintenanceService::updateOverdueFees()` is not scheduled in `routes/console.php`. | `BasicInfoStep.tsx`, `CozeChat.tsx`, `StaffReportsPage.tsx`, `paymentService.ts`, `routes/console.php` |
+| `GAP-17` | BE/FE | **Critical** | **Resolved** | Fixed duplicate fee quotes and invalid billing: `QuoteGenerator` supersedes prior unpaid application quotes (`SUPERSEDED`) inside `DB::transaction`, excludes `*-REQ-*` (and removed `ID-REQ-RENEWAL` from `FeeRulesSeeder`), finalizes quote to `PENDING` on submit, stops `ApplicationResource` from turning `DRAFT` apps into `WAITING_FOR_PAYMENT`, and guards `PaymentController::createCheckout()`. | `QuoteGenerator.php`, `FeeRulesSeeder.php`, `ApplicationService.php`, `ApplicationResource.php`, `PaymentController.php` |
+| `GAP-18` | FE | **High** | **Resolved** | Added strict per-step wizard validation: required `priority_claims` when `has_priority_claim` is checked, inline Step 3 validation blocking `Next` (replacing `alert()`), auto-save metrics on Step 3 `Next`, and Step 4 pre-fee validation gating before `Calculate Fees`. | `applicationSchemas.ts`, `BasicInfoStep.tsx`, `AttachmentsStep.tsx`, `ApplicationFormWizard.tsx`, `ReviewStep.tsx` |
+| `GAP-19` | BE/FE | **High** | **Resolved** | Fixed metrics corruption and PDF analysis wiring: `ApplicationController::updateMetrics()` validates nullable fields (`abstract_pages`, `claims_independent <= claims_total`) and derives `ipc_groups`/`is_user_classified` from persisted classes; `FileMetricService` populates `abstract_pages` and cleans up temp PDFs; Step 3 wires `POST /applications/{id}/analyze` (`Auto-Analyze PDFs`) and displays Step 1 classification read-only. | `ApplicationController.php`, `FileMetricService.php`, `applicationService.ts`, `AttachmentsStep.tsx` |
+| `GAP-20` | BE/FE | **Medium** | **Resolved** | Improved Parties UX & ID handling: preserved `user_id` on primary applicant and updates (`ApplicationPartyController`), reset `partiesMethods` with DB IDs after Step 2 saves, added `applicant_is_inventor` toggle, filtered duplicate selections in `UserSearch`, improved `PartyCard` summaries/error auto-expand, and made `email`/`phone` optional for Inventors. | `ApplicationPartyController.php`, `applicationSchemas.ts`, `PartiesStep.tsx`, `ApplicationFormWizard.tsx` |
+| `GAP-21` | BE/FE | **High** | **Resolved** | Overhauled Fee listing and display: added `GET /api/fee-quotes` (`FeeQuoteController::myFeeQuotes`) excluding `SUPERSEDED` quotes and `DRAFT` quotes on `DRAFT` apps, updated `FeesPage.tsx`, `DashboardPage.tsx`, and `ApplicationDetailPage.tsx` with request labels/links, itemized `lines`, and `0 VND`/`DRAFT`-app payment guards. | `FeeQuoteController.php`, `routes/api.php`, `FeesPage.tsx`, `DashboardPage.tsx`, `ApplicationDetailPage.tsx` |

@@ -187,6 +187,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/{id}/can-withdraw', [WithdrawalController::class, 'canWithdraw']);
     });
 
+    // Fee quotes across user's applications and requests
+    Route::get('/fee-quotes', [FeeQuoteController::class, 'myFeeQuotes']);
+
     // Payment routes
     Route::prefix('payments')->group(function () {
         Route::get('/', [PaymentController::class, 'myPayments']);

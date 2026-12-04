@@ -125,18 +125,51 @@ export interface FeeQuoteLine {
   source: "AUTO" | "MANUAL";
 }
 
+export interface FeeQuoteApplicationSummary {
+  id: number;
+  filing_number: string | null;
+  title: string;
+  app_type: AppType;
+  status: ApplicationStatus;
+}
+
+export interface FeeQuoteRequestSummary {
+  id: number;
+  type: string;
+  status: string;
+}
+
 export interface FeeQuote {
   id: number;
   application_id: number;
+  request_id?: number | null;
+  request_type?: string | null;
   version: number;
   currency: string;
   total_amount: number;
-  status: "DRAFT" | "FINAL" | "PAID" | "PENDING";
+  status: "DRAFT" | "FINAL" | "PAID" | "PENDING" | "SUPERSEDED";
   generated_at: string;
   law_version: string;
   lines: FeeQuoteLine[];
+  application?: FeeQuoteApplicationSummary | null;
+  request?: FeeQuoteRequestSummary | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface AnalyzeFileResult {
+  file_id: number;
+  filename: string;
+  doc_type: string;
+  status: string;
+  message: string;
+  metrics: Record<string, number>;
+}
+
+export interface AnalyzeFilesResponse {
+  application_metrics: ApplicationMetric;
+  file_results: AnalyzeFileResult[];
+  warning: string | null;
 }
 
 export interface ApplicationMetric {
@@ -208,6 +241,19 @@ export interface CreateApplicationDTO {
   priority_date?: string;
   priority_number?: string;
   priority_country?: string;
+  priority_claims?: Array<{
+    kind?: PriorityKind | null;
+    number: string;
+    filing_date: string;
+    country_code: string;
+    agreement_name?: string | null;
+  }>;
+  ipc_classes?: Array<{ ipc_code: string; version?: string }>;
+  locarno_classes?: Array<{ class_no: string; subclass_no?: string; field_of_use?: string }>;
+  is_state_budget_task?: boolean;
+  managing_agency_name?: string | null;
+  task_name?: string | null;
+  task_code?: string | null;
   applicant_is_inventor?: boolean;
 }
 

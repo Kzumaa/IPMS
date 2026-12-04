@@ -50,10 +50,16 @@ class ApplicationResource extends JsonResource
             'description' => null, // Stored as attachment (doc_type: DESCRIPTION)
             'claims' => null, // Stored as attachment (doc_type: CLAIMS)
             'status' => $this->when(true, function () {
-                // Virtual Status: If any unpaid fee exists, show WAITING_FOR_PAYMENT
+                // Never override DRAFT applications with WAITING_FOR_PAYMENT
+                if ($this->status === ApplicationStatus::DRAFT) {
+                    return $this->status;
+                }
+
+                // Virtual Status: If any active unpaid fee exists, show WAITING_FOR_PAYMENT
                 if ($this->relationLoaded('feeQuotes')) {
                     $hasUnpaidFee = $this->feeQuotes
                         ->whereIn('status', ['DRAFT', 'PENDING', 'FINAL'])
+                        ->filter(fn($q) => (float) $q->total_amount > 0)
                         ->isNotEmpty();
                     
                     if ($hasUnpaidFee) {
@@ -128,16 +134,30 @@ class ApplicationResource extends JsonResource
                     ] : null,
                 ] : null,
             ])),
-            'fee_quotes' => $this->whenLoaded('feeQuotes', fn() => $this->feeQuotes->map(fn($quote) => [
-                'id' => $quote->id,
-                'application_id' => $quote->application_id,
-                'request_id' => $quote->request_id,
-                'version' => $quote->version,
-                'currency' => $quote->currency,
-                'total_amount' => $quote->total_amount,
-                'status' => $quote->status,
-                'generated_at' => $quote->generated_at?->toISOString(),
-            ])),
+            'fee_quotes' => $this->whenLoaded('feeQuotes', fn() => $this->feeQuotes
+                ->where('status', '!=', 'SUPERSEDED')
+                ->values()
+                ->map(fn($quote) => [
+                    'id' => $quote->id,
+                    'application_id' => $quote->application_id,
+                    'request_id' => $quote->request_id,
+                    'request_type' => $quote->relationLoaded('request') ? $quote->request?->type?->value : null,
+                    'version' => $quote->version,
+                    'currency' => $quote->currency,
+                    'total_amount' => $quote->total_amount,
+                    'status' => $quote->status,
+                    'generated_at' => $quote->generated_at?->toISOString(),
+                    'lines' => $quote->relationLoaded('lines') ? $quote->lines->map(fn($line) => [
+                        'id' => $line->id,
+                        'fee_quote_id' => $line->fee_quote_id,
+                        'fee_code' => $line->fee_code,
+                        'label' => $line->label,
+                        'units' => $line->units,
+                        'unit_price' => $line->unit_price,
+                        'amount' => $line->amount,
+                        'source' => $line->source,
+                    ])->values() : null,
+                ])),
             'ipc_classes' => $this->whenLoaded('ipcClasses', fn() => $this->ipcClasses->map(fn($c) => [
                 'id' => $c->id,
                 'ipc_code' => $c->ipc_code,

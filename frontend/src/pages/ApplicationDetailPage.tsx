@@ -16,6 +16,10 @@ import {
 import { PaymentButton } from "../features/payment/components";
 import { ApplicationStatus } from "../features/application/types/enums";
 import { RequestsSection } from "../features/request/components";
+import {
+  RequestTypeLabels,
+  type RequestType,
+} from "../features/request/types/enums";
 
 const ApplicationDetailPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -521,7 +525,9 @@ const ApplicationDetailPage: React.FC = () => {
             {/* Fee Payment - Only show to creator */}
             {isCreator &&
               currentApplication.fee_quotes &&
-              currentApplication.fee_quotes.length > 0 && (
+              currentApplication.fee_quotes.filter(
+                (q) => q.status !== "SUPERSEDED"
+              ).length > 0 && (
                 <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
@@ -535,52 +541,65 @@ const ApplicationDetailPage: React.FC = () => {
                     </Link>
                   </div>
                   <div className="space-y-3">
-                    {currentApplication.fee_quotes.map((quote) => {
-                      const isPaid = quote.status === "PAID";
-                      const isPayable =
-                        quote.status === "FINAL" ||
-                        quote.status === "DRAFT" ||
-                        quote.status === "PENDING";
-                      return (
-                        <div
-                          key={quote.id}
-                          className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg"
-                        >
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 dark:text-white">
-                              {t("payment.applicationFee")} v{quote.version}
-                            </p>
-                            <p className="text-lg font-semibold text-slate-900 dark:text-white">
-                              {new Intl.NumberFormat("vi-VN").format(
-                                quote.total_amount
-                              )}{" "}
-                              {quote.currency}
-                            </p>
-                          </div>
-                          <div>
-                            {isPaid ? (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300">
-                                <span className="material-symbols-outlined mr-1 !text-sm">
-                                  check_circle
+                    {currentApplication.fee_quotes
+                      .filter((q) => q.status !== "SUPERSEDED")
+                      .map((quote) => {
+                        const isPaid = quote.status === "PAID";
+                        const isPayable =
+                          currentApplication.status !==
+                            ApplicationStatus.DRAFT &&
+                          ["FINAL", "DRAFT", "PENDING"].includes(
+                            quote.status
+                          ) &&
+                          Number(quote.total_amount) > 0;
+                        const quoteLabel =
+                          quote.request_id && quote.request_type
+                            ? `${t("request.title", "Request")}: ${
+                                RequestTypeLabels[
+                                  quote.request_type as RequestType
+                                ] || quote.request_type
+                              } (#${quote.request_id})`
+                            : `${t("payment.applicationFee")} v${quote.version}`;
+                        return (
+                          <div
+                            key={quote.id}
+                            className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/50 rounded-lg"
+                          >
+                            <div>
+                              <p className="text-sm font-medium text-slate-900 dark:text-white">
+                                {quoteLabel}
+                              </p>
+                              <p className="text-lg font-semibold text-slate-900 dark:text-white">
+                                {new Intl.NumberFormat("vi-VN").format(
+                                  quote.total_amount
+                                )}{" "}
+                                {quote.currency}
+                              </p>
+                            </div>
+                            <div>
+                              {isPaid ? (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300">
+                                  <span className="material-symbols-outlined mr-1 !text-sm">
+                                    check_circle
+                                  </span>
+                                  {t("payment.statuses.PAID")}
                                 </span>
-                                {t("payment.statuses.PAID")}
-                              </span>
-                            ) : isPayable ? (
-                              <PaymentButton
-                                feeQuoteId={quote.id}
-                                amount={quote.total_amount}
-                                currency={quote.currency}
-                                size="sm"
-                              />
-                            ) : (
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-600 dark:text-slate-300">
-                                {quote.status}
-                              </span>
-                            )}
+                              ) : isPayable ? (
+                                <PaymentButton
+                                  feeQuoteId={quote.id}
+                                  amount={quote.total_amount}
+                                  currency={quote.currency}
+                                  size="sm"
+                                />
+                              ) : (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-600 dark:text-slate-300">
+                                  {quote.status}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
                   </div>
                 </div>
               )}

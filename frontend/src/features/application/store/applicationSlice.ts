@@ -303,11 +303,23 @@ export const saveMetrics = createAsyncThunk(
     ) => {
         try {
             const response = await applicationService.saveMetrics(applicationId, data);
-            console.log("Response of metrics saving", response)
             return response;
         } catch (error: unknown) {
             const err = error as { response?: { data?: { message?: string } }; message?: string };
             return rejectWithValue(err.response?.data?.message || 'Failed to save metrics');
+        }
+    }
+);
+
+export const analyzeAttachments = createAsyncThunk(
+    'application/analyzeAttachments',
+    async (applicationId: number, { rejectWithValue }) => {
+        try {
+            const response = await applicationService.analyzeAttachments(applicationId);
+            return response;
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } }; message?: string };
+            return rejectWithValue(err.response?.data?.message || 'Failed to analyze attachments');
         }
     }
 );
@@ -544,6 +556,18 @@ export const applicationSlice = createSlice({
             .addCase(saveMetrics.fulfilled, (state, action) => {
                 if (state.currentApplication) {
                     state.currentApplication.metrics = action.payload;
+                    if (state.currentApplication.status === 'DRAFT') {
+                        // Force fresh quote preview in Step 4 after metrics change
+                        state.feeQuotes = [];
+                    }
+                }
+            })
+            .addCase(analyzeAttachments.fulfilled, (state, action) => {
+                if (state.currentApplication && action.payload.application_metrics) {
+                    state.currentApplication.metrics = action.payload.application_metrics;
+                    if (state.currentApplication.status === 'DRAFT') {
+                        state.feeQuotes = [];
+                    }
                 }
             });
     },
