@@ -1243,16 +1243,21 @@ class DemoDataSeeder extends Seeder
     ): File {
         $pdfBytes = $this->buildPdfBytes($title, $bodyLine);
         $objectKey = "demo/{$filename}";
+        $disk = (string) config('filesystems.default', 'local');
+        $storage = match ($disk) {
+            's3' => 'S3',
+            'r2' => 'R2',
+            default => 'LOCAL',
+        };
+        $bucket = config("filesystems.disks.{$disk}.bucket") ?? $disk;
 
-        if (!Storage::disk('local')->exists($objectKey)) {
-            Storage::disk('local')->put($objectKey, $pdfBytes);
-        }
+        Storage::disk($disk)->put($objectKey, $pdfBytes);
 
         return File::firstOrCreate(
             ['sha256' => hash('sha256', $pdfBytes)],
             [
-                'storage' => 'LOCAL',
-                'bucket' => 'local',
+                'storage' => $storage,
+                'bucket' => $bucket,
                 'object_key' => $objectKey,
                 'filename' => $filename,
                 'mime' => 'application/pdf',
