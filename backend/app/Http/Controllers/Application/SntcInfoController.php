@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\SntcInfo;
@@ -33,6 +34,12 @@ class SntcInfoController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify SNTC info directly.',
+            ], 400);
+        }
+
         $validated = $request->validate([
             'agency_name' => 'nullable|string|max:500',
             'project_name' => 'nullable|string|max:1000',
@@ -58,6 +65,12 @@ class SntcInfoController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify SNTC info directly.',
+            ], 400);
+        }
 
         SntcInfo::where('application_id', $applicationId)->delete();
 

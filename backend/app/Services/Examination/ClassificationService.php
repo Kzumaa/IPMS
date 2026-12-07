@@ -78,10 +78,11 @@ class ClassificationService
                 ]);
             }
 
-            // Update metrics
+            // Preserve applicant self-classification credit if already classified by applicant
+            $wasUserClassified = (bool) ($application->metrics?->is_user_classified ?? false);
             $this->applicationService->updateMetrics($application, [
                 'ipc_groups' => count($classes),
-                'is_user_classified' => false, // Staff classified, not user
+                'is_user_classified' => $wasUserClassified,
             ]);
 
             return $application->refresh();
@@ -126,10 +127,11 @@ class ClassificationService
                 ]);
             }
 
-            // Update metrics
+            // Preserve applicant self-classification credit if already classified by applicant
+            $wasUserClassified = (bool) ($application->metrics?->is_user_classified ?? false);
             $this->applicationService->updateMetrics($application, [
                 'ipc_groups' => count($classes), // Used for Locarno count too
-                'is_user_classified' => false, // Staff classified, not user
+                'is_user_classified' => $wasUserClassified,
             ]);
 
             return $application->refresh();

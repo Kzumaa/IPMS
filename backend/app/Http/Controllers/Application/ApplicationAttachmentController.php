@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationAttachmentResource;
 use App\Models\Application;
 use App\Models\ApplicationAttachment;
+use App\Models\Payment;
 use App\Services\File\FileService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ApplicationAttachmentController extends Controller
@@ -38,6 +41,12 @@ class ApplicationAttachmentController extends Controller
         $application = Application::findOrFail($id);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify attachments directly.',
+            ], 400);
+        }
+
         $validated = $request->validate([
             'file' => 'required|file|max:10240|mimes:pdf,jpg,jpeg,png,webp,doc,docx,tif,tiff', // Max 10MB, safe document/image formats
             'doc_type' => 'required|string|in:FORM,DESCRIPTION,CLAIMS,ABSTRACT,DRAWINGS,ID_DESCRIPTION,ID_PHOTOS_SET,PRIORITY_DOC,POA,PAYMENT_RECEIPT,TRANSLATION,OTHER',
@@ -52,6 +61,7 @@ class ApplicationAttachmentController extends Controller
         // Given the requirements (e.g. "Description"), usually there's one active.
         // Let's mark previous ones of same type as not current for simplicity and clarity.
         ApplicationAttachment::where('application_id', $application->id)
+            ->whereNull('request_id')
             ->where('doc_type', $validated['doc_type'])
             ->update(['is_current' => false]);
 
@@ -71,6 +81,12 @@ class ApplicationAttachmentController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify attachments directly.',
+            ], 400);
+        }
+
         $attachment = ApplicationAttachment::with('file')
             ->where('application_id', $applicationId)
             ->where('id', $attachmentId)
@@ -78,25 +94,29 @@ class ApplicationAttachmentController extends Controller
 
         $fileId = $attachment->file_id;
         $file = $attachment->file;
+        $shouldDeletePhysicalFile = false;
 
-        // Delete the attachment record
-        $attachment->delete();
+        DB::transaction(function () use ($attachment, $fileId, $file, &$shouldDeletePhysicalFile) {
+            $attachment->delete();
 
-        // Check if any other attachments reference this file
-        $otherReferences = ApplicationAttachment::where('file_id', $fileId)->exists();
+            if ($file) {
+                $otherAttachmentRefs = ApplicationAttachment::where('file_id', $fileId)->exists();
+                $paymentRefs = Payment::where('receipt_file_id', $fileId)->exists();
 
-        if (!$otherReferences && $file) {
-            // Delete the physical file from storage
+                if (!$otherAttachmentRefs && !$paymentRefs) {
+                    $file->delete();
+                    $shouldDeletePhysicalFile = true;
+                }
+            }
+        });
+
+        if ($shouldDeletePhysicalFile && $file) {
             try {
                 $disk = strtolower($file->storage);
                 Storage::disk($disk)->delete($file->object_key);
             } catch (\Exception $e) {
-                // Log the error but don't fail the request
                 \Log::warning("Failed to delete file from storage: {$file->object_key}", ['error' => $e->getMessage()]);
             }
-
-            // Delete the File record from database
-            $file->delete();
         }
 
         return response()->json(['message' => 'Attachment deleted successfully.'], 200);

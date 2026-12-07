@@ -37,26 +37,39 @@ class MaintenanceService
         // Fee amounts per SRS: 100,000 VND / Option (simplified)
         // In practice, fees increase over time
         $baseAmount = 100000;
+        $baseDate = $application->filing_date ? $application->filing_date->copy() : $title->issue_date->copy();
 
-        foreach (range(1, $maxYears) as $year) {
-            // Fee increases: years 1-5 base, 6-10 1.5x, 11-15 2x, 16-20 2.5x
-            $multiplier = match (true) {
-                $year <= 5 => 1.0,
-                $year <= 10 => 1.5,
-                $year <= 15 => 2.0,
-                default => 2.5,
-            };
+        DB::transaction(function () use ($title, $maxYears, $baseAmount, $baseDate) {
+            if (MaintenanceSchedule::where('protection_title_id', $title->id)->exists()) {
+                return;
+            }
 
-            MaintenanceSchedule::create([
-                'protection_title_id' => $title->id,
-                'year' => $year,
-                // Due date: anniversary of issue date each year
-                // Grace period of 6 months after due date (handled separately)
-                'due_date' => $title->issue_date->copy()->addYears($year - 1),
-                'amount' => $baseAmount * $multiplier,
-                'status' => 'PENDING',
-            ]);
-        }
+            foreach (range(1, $maxYears) as $year) {
+                // Fee increases: years 1-5 base, 6-10 1.5x, 11-15 2x, 16-20 2.5x
+                $multiplier = match (true) {
+                    $year <= 5 => 1.0,
+                    $year <= 10 => 1.5,
+                    $year <= 15 => 2.0,
+                    default => 2.5,
+                };
+
+                $dueDate = $baseDate->copy()->addYears($year);
+                if ($dueDate->lte($title->issue_date)) {
+                    $dueDate = $title->issue_date->copy()->addMonths(6);
+                }
+                if ($title->expiry_date && $dueDate->gt($title->expiry_date)) {
+                    $dueDate = $title->expiry_date->copy();
+                }
+
+                MaintenanceSchedule::create([
+                    'protection_title_id' => $title->id,
+                    'year' => $year,
+                    'due_date' => $dueDate,
+                    'amount' => $baseAmount * $multiplier,
+                    'status' => 'PENDING',
+                ]);
+            }
+        });
     }
 
     /**

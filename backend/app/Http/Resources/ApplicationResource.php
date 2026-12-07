@@ -51,14 +51,21 @@ class ApplicationResource extends JsonResource
             'description' => null, // Stored as attachment (doc_type: DESCRIPTION)
             'claims' => null, // Stored as attachment (doc_type: CLAIMS)
             'status' => $this->when(true, function () {
-                // Never override DRAFT applications with WAITING_FOR_PAYMENT
-                if ($this->status === ApplicationStatus::DRAFT) {
+                // Never override DRAFT or finalized/terminal statuses with WAITING_FOR_PAYMENT
+                if (in_array($this->status, [
+                    ApplicationStatus::DRAFT,
+                    ApplicationStatus::GRANTED,
+                    ApplicationStatus::DECLINED,
+                    ApplicationStatus::WITHDRAWN,
+                    ApplicationStatus::TERMINATED,
+                ], true)) {
                     return $this->status;
                 }
 
-                // Virtual Status: If any active unpaid fee exists, show WAITING_FOR_PAYMENT
+                // Virtual Status: If any active unpaid application-level fee exists, show WAITING_FOR_PAYMENT
                 if ($this->relationLoaded('feeQuotes')) {
                     $hasUnpaidFee = $this->feeQuotes
+                        ->whereNull('request_id')
                         ->whereIn('status', ['DRAFT', 'PENDING', 'FINAL'])
                         ->filter(fn($q) => (float) $q->total_amount > 0)
                         ->isNotEmpty();

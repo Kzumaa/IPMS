@@ -124,6 +124,11 @@ class AssignmentService extends BaseRequestService
             'valid_from' => $now,
             'source_request_id' => $request->id,
         ]);
+
+        // Sync application creator ownership so new primary owner can view/manage/pay
+        if ($oldParty?->is_primary ?? true) {
+            $application->update(['created_by' => $assignment->assignee_user_id]);
+        }
     }
 
     /**

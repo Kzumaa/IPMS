@@ -206,7 +206,7 @@ class ApplicationController extends Controller
     {
         $application = Application::with([
             'metrics',
-            'parties',
+            'parties' => fn($q) => $q->where(fn($p) => $p->whereNull('valid_to')->orWhere('valid_to', '>=', now()->toDateString())),
             'payments.receiptFile',
             'attachments' => function ($query) {
                 $query->where('is_current', true)->with('file');
@@ -214,6 +214,7 @@ class ApplicationController extends Controller
             'feeQuotes.request',
             'feeQuotes.lines',
             'priorityClaims',
+            'protectionTitle',
             'ipcClasses',
             'locarnoClasses',
             'pctInfo',
@@ -227,6 +228,12 @@ class ApplicationController extends Controller
     {
         $application = Application::findOrFail($id);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'app_type' => 'string|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
@@ -293,6 +300,12 @@ class ApplicationController extends Controller
     {
         $application = Application::with(['ipcClasses', 'locarnoClasses'])->findOrFail($id);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'description_pages' => 'nullable|integer|min:0',
@@ -452,6 +465,12 @@ class ApplicationController extends Controller
         $application = Application::with('attachments.file')->findOrFail($id);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
+
         $results = [];
         $hasWarnings = false;
 
@@ -503,8 +522,9 @@ class ApplicationController extends Controller
             ], 400);
         }
 
-        // Check publication fee is paid
+        // Check publication fee is paid (application-level quote)
         $publicationFeePaid = $application->feeQuotes()
+            ->whereNull('request_id')
             ->where('status', 'PAID')
             ->whereHas('lines', function ($query) {
                 $query->where(function ($q) {
@@ -521,11 +541,12 @@ class ApplicationController extends Controller
             ], 400);
         }
 
-        // Update status
+        // Update status and assign substantive examiner if available
         $application->update(['status' => ApplicationStatus::PUBLISHED]);
+        app(\App\Services\Assignment\AssignmentService::class)->assignToSubstantiveExaminer($application);
 
         return response()->json([
-            'data' => new ApplicationResource($application),
+            'data' => new ApplicationResource($application->fresh()),
             'message' => 'Application published successfully.',
         ]);
     }

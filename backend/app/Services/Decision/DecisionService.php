@@ -42,7 +42,49 @@ class DecisionService
             ]);
         }
 
+        $allowedForGrant = [
+            ApplicationStatus::PUBLISHED,
+            ApplicationStatus::SUB_EXAM_REQ,
+            ApplicationStatus::SUB_EXAM,
+            ApplicationStatus::WAITING_RESPONSE,
+            ApplicationStatus::GRANTED,
+        ];
+        $allowedForRefuse = [
+            ApplicationStatus::PUBLISHED,
+            ApplicationStatus::SUB_EXAM_REQ,
+            ApplicationStatus::SUB_EXAM,
+            ApplicationStatus::WAITING_RESPONSE,
+            ApplicationStatus::DECLINED,
+        ];
+
+        if ($type === 'GRANT') {
+            if (!in_array($application->status, $allowedForGrant, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Application must be in substantive examination stage before issuing a GRANT decision.',
+                ]);
+            }
+            if ($application->protectionTitle()->exists()) {
+                throw ValidationException::withMessages([
+                    'status' => 'A protection title has already been issued for this application.',
+                ]);
+            }
+        } elseif ($type === 'REFUSE') {
+            if (!in_array($application->status, $allowedForRefuse, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Application must be in substantive examination stage before issuing a REFUSE decision.',
+                ]);
+            }
+        }
+
         return DB::transaction(function () use ($application, $type, $notes) {
+            $application = Application::lockForUpdate()->findOrFail($application->id);
+
+            if ($type === 'GRANT' && $application->protectionTitle()->exists()) {
+                throw ValidationException::withMessages([
+                    'status' => 'A protection title has already been issued for this application.',
+                ]);
+            }
+
             // 1. Create Decision Record
             $record = $this->decisionRecordRepository->create([
                 'application_id' => $application->id,
@@ -53,11 +95,6 @@ class DecisionService
 
             // 2. Handle Grant
             if ($type === 'GRANT') {
-                // Ensure status is GRANTED
-                if ($application->status !== ApplicationStatus::GRANTED) {
-                     $this->applicationRepository->update($application, ['status' => ApplicationStatus::GRANTED]);
-                }
-
                 // Calculate expiry date based on app type (Vietnam IP Law)
                 // Patent: 20 years from filing date
                 // Utility: 10 years from filing date
@@ -69,6 +106,12 @@ class DecisionService
                     \App\Enums\AppType::INDUSTRIAL_DESIGN => $filingDate->copy()->addYears(5),
                     default => $filingDate->copy()->addYears(20),
                 };
+
+                // Update application status and expiry_date
+                $this->applicationRepository->update($application, [
+                    'status' => ApplicationStatus::GRANTED,
+                    'expiry_date' => $expiryDate->toDateString(),
+                ]);
 
                 // Generate Protection Title
                 $title = $this->protectionTitleRepository->create([
@@ -106,8 +149,15 @@ class DecisionService
         };
 
         $year = now()->format('Y');
-        $sequence = strtoupper(Str::random(6));
 
-        return "{$prefix}-VN-{$year}-{$sequence}";
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $sequence = strtoupper(Str::random(6));
+            $code = "{$prefix}-VN-{$year}-{$sequence}";
+            if (!ProtectionTitle::where('registration_number', $code)->exists()) {
+                return $code;
+            }
+        }
+
+        return "{$prefix}-VN-{$year}-" . strtoupper(Str::random(8));
     }
 }

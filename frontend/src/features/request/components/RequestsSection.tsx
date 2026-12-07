@@ -93,11 +93,9 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
 
   const remainingComplaints = MAX_COMPLAINTS - complaintCount;
 
-  // Complaint available when application is DECLINED (different from REFUSED which is for appeals)
+  // Complaint only available when application is strictly DECLINED
   const complainableStatuses: string[] = [
     ApplicationStatus.DECLINED,
-    ApplicationStatus.COMPLAINING,
-    ApplicationStatus.CHECKING_COMPLAINT,
   ];
   const canComplain = remainingComplaints > 0 && complainableStatuses.includes(applicationStatus);
 
@@ -125,22 +123,34 @@ const RequestsSection: React.FC<RequestsSectionProps> = ({ applicationId, applic
     ApplicationStatus.TERMINATED,
   ];
 
-  // Split only available for non-terminal, non-draft statuses
-  const canSplit = !terminalStatuses.includes(applicationStatus);
+  // Split only available for active pre-grant statuses (not terminal, draft, amendment, or complaint)
+  const nonSplittableStatuses: string[] = [
+    ...terminalStatuses,
+    ApplicationStatus.UNDER_AMENDMENT,
+    ApplicationStatus.COMPLAINING,
+    ApplicationStatus.CHECKING_COMPLAINT,
+  ];
+  const canSplit = !nonSplittableStatuses.includes(applicationStatus);
 
-  // Amendment available for submitted applications (including GRANTED, excluding DECLINED/WITHDRAWN/TERMINATED/DRAFT)
+  // Amendment available for submitted applications (including GRANTED, excluding DECLINED/WITHDRAWN/TERMINATED/DRAFT/UNDER_AMENDMENT)
   const nonAmendableStatuses: string[] = [
     ApplicationStatus.DRAFT,
     ApplicationStatus.DECLINED,
     ApplicationStatus.WITHDRAWN,
     ApplicationStatus.TERMINATED,
+    ApplicationStatus.UNDER_AMENDMENT,
   ];
   const canAmend = !nonAmendableStatuses.includes(applicationStatus);
 
-  // Assignment available for non-draft, non-withdrawn statuses
+  // Assignment available for active pre-grant or GRANTED applications
   const nonAssignableStatuses: string[] = [
     ApplicationStatus.DRAFT,
+    ApplicationStatus.DECLINED,
     ApplicationStatus.WITHDRAWN,
+    ApplicationStatus.TERMINATED,
+    ApplicationStatus.UNDER_AMENDMENT,
+    ApplicationStatus.COMPLAINING,
+    ApplicationStatus.CHECKING_COMPLAINT,
   ];
   const canAssign = !nonAssignableStatuses.includes(applicationStatus);
 

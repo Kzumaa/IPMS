@@ -102,8 +102,22 @@ abstract class BaseRequestService
     public function approveRequest(ApplicationRequest $request, int $staffId, ?string $notes = null): ApplicationRequest
     {
         return DB::transaction(function () use ($request, $staffId, $notes) {
+            $lockedRequest = ApplicationRequest::with('feeQuote')->lockForUpdate()->findOrFail($request->id);
+
+            if ($lockedRequest->status !== RequestStatus::EXAMINING) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only requests currently under examination (EXAMINING) can be approved.',
+                ]);
+            }
+
+            if ($lockedRequest->feeQuote && (float) $lockedRequest->feeQuote->total_amount > 0 && $lockedRequest->feeQuote->status !== 'PAID') {
+                throw ValidationException::withMessages([
+                    'payment' => 'Request fee must be paid before approval.',
+                ]);
+            }
+
             // Update request status
-            $updatedRequest = $this->requestRepository->update($request, [
+            $updatedRequest = $this->requestRepository->update($lockedRequest, [
                 'status' => RequestStatus::APPROVED,
                 'processed_date' => now()->toDateString(),
                 'processed_by' => $staffId,
@@ -131,7 +145,15 @@ abstract class BaseRequestService
     public function refuseRequest(ApplicationRequest $request, int $staffId, ?string $notes = null): ApplicationRequest
     {
         return DB::transaction(function () use ($request, $staffId, $notes) {
-            $updatedRequest = $this->requestRepository->update($request, [
+            $lockedRequest = ApplicationRequest::lockForUpdate()->findOrFail($request->id);
+
+            if ($lockedRequest->status !== RequestStatus::EXAMINING) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only requests currently under examination (EXAMINING) can be refused.',
+                ]);
+            }
+
+            $updatedRequest = $this->requestRepository->update($lockedRequest, [
                 'status' => RequestStatus::REFUSED,
                 'processed_date' => now()->toDateString(),
                 'processed_by' => $staffId,

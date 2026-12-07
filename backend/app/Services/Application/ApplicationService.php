@@ -188,33 +188,25 @@ class ApplicationService
 
     public function submitApplication(Application $application): Application
     {
-        // 1. Validate Files
-        $validationResults = $this->validateFiles($application);
-        if (!empty($validationResults)) {
-            $this->applicationRepository->update($application, ['file_validation_results' => $validationResults]);
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'files' => 'Missing required documents: ' . implode(', ', $validationResults)
-            ]);
-        }
-
-        // 2. Generate a finalized PENDING fee quote reflecting final submitted metrics
-        // (QuoteGenerator automatically supersedes any prior unpaid DRAFT/PENDING/FINAL application quotes)
-        $hasPaidAppQuote = $application->feeQuotes()
-            ->whereNull('request_id')
-            ->where('status', 'PAID')
-            ->exists();
-
-        if (!$hasPaidAppQuote) {
-            $this->quoteGenerator->generate(
-                $application->fresh(['metrics']),
-                'TT263-2016',
-                'VND',
-                'PENDING'
-            );
-        }
-
         return DB::transaction(function () use ($application) {
-            // 3. Calculate Deadlines
+            $application = Application::lockForUpdate()->findOrFail($application->id);
+
+            if ($application->status !== ApplicationStatus::DRAFT) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'status' => 'Application must be in DRAFT status to submit.',
+                ]);
+            }
+
+            // 1. Validate Files
+            $validationResults = $this->validateFiles($application);
+            if (!empty($validationResults)) {
+                $this->applicationRepository->update($application, ['file_validation_results' => $validationResults]);
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'files' => 'Missing required documents: ' . implode(', ', $validationResults)
+                ]);
+            }
+
+            // 2. Calculate Deadlines
             $deadlines = $this->calculateDeadlines($application);
 
             $this->applicationRepository->update($application, [
@@ -226,18 +218,37 @@ class ApplicationService
                 'current_version' => 1,
             ]);
 
+            // 3. Generate a finalized PENDING fee quote reflecting final submitted metrics
+            $hasPaidAppQuote = $application->feeQuotes()
+                ->whereNull('request_id')
+                ->where('status', 'PAID')
+                ->exists();
+
+            if (!$hasPaidAppQuote) {
+                $this->quoteGenerator->generate(
+                    $application->fresh(['metrics']),
+                    'TT263-2016',
+                    'VND',
+                    'PENDING'
+                );
+            }
+
             // 4. Create initial version snapshot
             $this->versioningService->createInitialVersion($application, Auth::id());
 
             $this->assignmentService->assignToFormalityExaminer($application);
-            return $application;
+            return $application->fresh(['metrics', 'parties', 'feeQuotes.request', 'feeQuotes.lines']);
         });
     }
 
     protected function validateFiles(Application $application): array
     {
         $missing = [];
-        $attachments = $application->attachments()->pluck('doc_type')->toArray();
+        $attachments = $application->attachments()
+            ->where('is_current', true)
+            ->whereNull('request_id')
+            ->pluck('doc_type')
+            ->toArray();
         \Illuminate\Support\Facades\Log::info('Validating files for app ' . $application->id, ['type' => $application->app_type, 'attachments' => $attachments]);
 
         // Map requirements based on AppType using DocType enum
@@ -261,7 +272,7 @@ class ApplicationService
         }
 
         // Conditional Check: Priority Claims
-        if (($application->metrics->priority_count ?? 0) > 0) {
+        if ($application->priorityClaims()->exists() || ($application->metrics->priority_count ?? 0) > 0) {
             if (!in_array(\App\Enums\DocType::PRIORITY_DOC->value, $attachments)) {
                 $missing[] = \App\Enums\DocType::PRIORITY_DOC->value;
             }

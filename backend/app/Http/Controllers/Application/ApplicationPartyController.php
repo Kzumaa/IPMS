@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationPartyResource;
 use App\Models\Application;
@@ -24,6 +25,12 @@ class ApplicationPartyController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'role' => 'required|in:APPLICANT,INVENTOR,REPRESENTATIVE',
@@ -62,6 +69,12 @@ class ApplicationPartyController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
+
         $party = ApplicationParty::where('application_id', $applicationId)
             ->where('id', $partyId)
             ->firstOrFail();
@@ -89,6 +102,12 @@ class ApplicationPartyController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
 
         $party = ApplicationParty::where('application_id', $applicationId)
             ->where('id', $partyId)

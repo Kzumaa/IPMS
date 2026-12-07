@@ -24,6 +24,7 @@ use App\Services\Request\WithdrawalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class RequestExaminationController extends Controller
 {
@@ -68,6 +69,10 @@ class RequestExaminationController extends Controller
 
         if (!$user->is_active) {
             return response()->json(['message' => 'Staff account is inactive'], 403);
+        }
+
+        if (!in_array($user->role, ['FORMALITY_OFFICER', 'EXAMINER', 'AUTH_ADMIN'], true)) {
+            return response()->json(['message' => 'Unauthorized - Insufficient staff role'], 403);
         }
 
         return null;
@@ -177,7 +182,7 @@ class RequestExaminationController extends Controller
             return $denied;
         }
 
-        $applicationRequest = ApplicationRequest::with('application')->findOrFail($requestId);
+        $applicationRequest = ApplicationRequest::with(['application', 'feeQuote'])->findOrFail($requestId);
 
         if ($applicationRequest->status !== RequestStatus::SUBMITTED) {
             return response()->json([
@@ -185,25 +190,40 @@ class RequestExaminationController extends Controller
             ], 400);
         }
 
-        $staffId = Auth::id();
-
-        if ($applicationRequest->type === RequestType::COMPLAINT) {
-            $applicationRequest = $this->complaintService->startExamination($applicationRequest, $staffId);
-        } else {
-            $applicationRequest->update([
-                'status' => RequestStatus::EXAMINING,
-                'processed_by' => $staffId,
-            ]);
+        if (
+            $applicationRequest->feeQuote &&
+            (float) $applicationRequest->feeQuote->total_amount > 0 &&
+            $applicationRequest->feeQuote->status !== 'PAID'
+        ) {
+            return response()->json([
+                'message' => 'Request fee must be paid before starting examination.',
+            ], 400);
         }
 
-        // Create examination record
-        RequestExaminationRecord::create([
-            'request_id' => $applicationRequest->id,
-            'examined_by' => $staffId,
-            'action' => 'STARTED',
-            'notes' => 'Started examination',
-            'examined_at' => now(),
-        ]);
+        $staffId = Auth::id();
+
+        $applicationRequest = DB::transaction(function () use ($applicationRequest, $staffId) {
+            if ($applicationRequest->type === RequestType::COMPLAINT) {
+                $updated = $this->complaintService->startExamination($applicationRequest, $staffId);
+            } else {
+                $applicationRequest->update([
+                    'status' => RequestStatus::EXAMINING,
+                    'processed_by' => $staffId,
+                ]);
+                $updated = $applicationRequest;
+            }
+
+            // Create examination record
+            RequestExaminationRecord::create([
+                'request_id' => $updated->id,
+                'examined_by' => $staffId,
+                'action' => 'STARTED',
+                'notes' => 'Started examination',
+                'examined_at' => now(),
+            ]);
+
+            return $updated;
+        });
 
         return response()->json([
             'data' => new ApplicationRequestResource($applicationRequest->fresh([
@@ -237,6 +257,19 @@ class RequestExaminationController extends Controller
         }
 
         $applicationRequest = ApplicationRequest::findOrFail($requestId);
+
+        if ($applicationRequest->type === RequestType::COMPLAINT) {
+            return response()->json([
+                'message' => 'Complaint requests must be resolved via the resolve-complaint endpoint.',
+            ], 400);
+        }
+
+        if ($applicationRequest->status !== RequestStatus::EXAMINING) {
+            return response()->json([
+                'message' => 'Only requests currently under examination (EXAMINING) can be approved.',
+            ], 400);
+        }
+
         $staffId = Auth::id();
 
         $validated = $request->validate([
@@ -244,20 +277,24 @@ class RequestExaminationController extends Controller
         ]);
 
         $service = $this->getServiceForType($applicationRequest->type);
-        $approvedRequest = $service->approveRequest(
-            $applicationRequest,
-            $staffId,
-            $validated['notes'] ?? null
-        );
+        $approvedRequest = DB::transaction(function () use ($service, $applicationRequest, $staffId, $validated) {
+            $approved = $service->approveRequest(
+                $applicationRequest,
+                $staffId,
+                $validated['notes'] ?? null
+            );
 
-        // Create examination record
-        RequestExaminationRecord::create([
-            'request_id' => $approvedRequest->id,
-            'examined_by' => $staffId,
-            'action' => 'APPROVED',
-            'notes' => $validated['notes'] ?? 'Request approved',
-            'examined_at' => now(),
-        ]);
+            // Create examination record
+            RequestExaminationRecord::create([
+                'request_id' => $approved->id,
+                'examined_by' => $staffId,
+                'action' => 'APPROVED',
+                'notes' => $validated['notes'] ?? 'Request approved',
+                'examined_at' => now(),
+            ]);
+
+            return $approved;
+        });
 
         return response()->json([
             'data' => new ApplicationRequestResource($approvedRequest->load([
@@ -288,6 +325,19 @@ class RequestExaminationController extends Controller
         }
 
         $applicationRequest = ApplicationRequest::findOrFail($requestId);
+
+        if ($applicationRequest->type === RequestType::COMPLAINT) {
+            return response()->json([
+                'message' => 'Complaint requests must be resolved via the resolve-complaint endpoint.',
+            ], 400);
+        }
+
+        if ($applicationRequest->status !== RequestStatus::EXAMINING) {
+            return response()->json([
+                'message' => 'Only requests currently under examination (EXAMINING) can be refused.',
+            ], 400);
+        }
+
         $staffId = Auth::id();
 
         $validated = $request->validate([
@@ -295,20 +345,24 @@ class RequestExaminationController extends Controller
         ]);
 
         $service = $this->getServiceForType($applicationRequest->type);
-        $refusedRequest = $service->refuseRequest(
-            $applicationRequest,
-            $staffId,
-            $validated['notes']
-        );
+        $refusedRequest = DB::transaction(function () use ($service, $applicationRequest, $staffId, $validated) {
+            $refused = $service->refuseRequest(
+                $applicationRequest,
+                $staffId,
+                $validated['notes']
+            );
 
-        // Create examination record
-        RequestExaminationRecord::create([
-            'request_id' => $refusedRequest->id,
-            'examined_by' => $staffId,
-            'action' => 'REFUSED',
-            'notes' => $validated['notes'],
-            'examined_at' => now(),
-        ]);
+            // Create examination record
+            RequestExaminationRecord::create([
+                'request_id' => $refused->id,
+                'examined_by' => $staffId,
+                'action' => 'REFUSED',
+                'notes' => $validated['notes'],
+                'examined_at' => now(),
+            ]);
+
+            return $refused;
+        });
 
         return response()->json([
             'data' => new ApplicationRequestResource($refusedRequest),
@@ -325,11 +379,27 @@ class RequestExaminationController extends Controller
             return $denied;
         }
 
-        $applicationRequest = ApplicationRequest::findOrFail($requestId);
+        $applicationRequest = ApplicationRequest::with('feeQuote')->findOrFail($requestId);
 
         if ($applicationRequest->type !== RequestType::COMPLAINT) {
             return response()->json([
                 'message' => 'This endpoint is only for complaint requests.',
+            ], 400);
+        }
+
+        if ($applicationRequest->status !== RequestStatus::EXAMINING) {
+            return response()->json([
+                'message' => 'Only complaints currently under examination (EXAMINING) can be resolved.',
+            ], 400);
+        }
+
+        if (
+            $applicationRequest->feeQuote &&
+            (float) $applicationRequest->feeQuote->total_amount > 0 &&
+            $applicationRequest->feeQuote->status !== 'PAID'
+        ) {
+            return response()->json([
+                'message' => 'Complaint fee must be paid before resolving.',
             ], 400);
         }
 
@@ -342,20 +412,24 @@ class RequestExaminationController extends Controller
 
         $resolution = ComplaintResolution::from($validated['resolution']);
 
-        $resolvedRequest = $this->complaintService->resolveComplaint(
-            $applicationRequest,
-            $staffId,
-            $resolution,
-            $validated['notes'] ?? null
-        );
+        $resolvedRequest = DB::transaction(function () use ($applicationRequest, $staffId, $resolution, $validated) {
+            $resolved = $this->complaintService->resolveComplaint(
+                $applicationRequest,
+                $staffId,
+                $resolution,
+                $validated['notes'] ?? null
+            );
 
-        RequestExaminationRecord::create([
-            'request_id' => $resolvedRequest->id,
-            'examined_by' => $staffId,
-            'action' => $resolution === ComplaintResolution::ACCEPTED ? 'APPROVED' : 'REFUSED',
-            'notes' => $validated['notes'] ?? "Complaint resolved: {$resolution->value}",
-            'examined_at' => now(),
-        ]);
+            RequestExaminationRecord::create([
+                'request_id' => $resolved->id,
+                'examined_by' => $staffId,
+                'action' => $resolution === ComplaintResolution::ACCEPTED ? 'APPROVED' : 'REFUSED',
+                'notes' => $validated['notes'] ?? "Complaint resolved: {$resolution->value}",
+                'examined_at' => now(),
+            ]);
+
+            return $resolved;
+        });
 
         return response()->json([
             'data' => new ApplicationRequestResource($resolvedRequest->load(['complaint'])),

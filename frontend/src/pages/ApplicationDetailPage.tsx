@@ -44,24 +44,25 @@ const ApplicationDetailPage: React.FC = () => {
   // Check if current user is the creator (owner) of the application
   const isCreator = user && currentApplication?.created_by === user.id;
 
-  // Check if application can be split (not in terminal states)
+  // Check if application can be split (not in terminal or draft states)
   const terminalStates: ApplicationStatus[] = [
     ApplicationStatus.GRANTED,
     ApplicationStatus.DECLINED,
     ApplicationStatus.WITHDRAWN,
+    ApplicationStatus.TERMINATED,
     ApplicationStatus.DRAFT,
   ];
   const canSplit =
     currentApplication &&
-    !terminalStates.includes(currentApplication.status as ApplicationStatus);
+    !terminalStates.includes(currentApplication.status as ApplicationStatus) &&
+    currentApplication.status !== ApplicationStatus.UNDER_AMENDMENT;
 
-  // Check if application can be amended (submitted but not in terminal states, or GRANTED)
+  // Check if application can be amended (submitted, non-terminal, not already under amendment, or GRANTED)
   const canAmend =
     currentApplication &&
+    currentApplication.status !== ApplicationStatus.UNDER_AMENDMENT &&
     (!terminalStates.includes(currentApplication.status as ApplicationStatus) ||
       currentApplication.status === ApplicationStatus.GRANTED);
-
-  console.log(currentApplication);
 
   useEffect(() => {
     if (id) {
