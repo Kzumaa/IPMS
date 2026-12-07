@@ -374,6 +374,106 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         return errorsList;
     };
 
+    const savePartiesStep = async (): Promise<boolean> => {
+        const isValid = await partiesMethods.trigger();
+        if (!isValid) return false;
+        if (!currentApplication?.id) return true;
+
+        // Save parties - sync with backend (create, update, delete)
+        const formData = partiesMethods.getValues();
+
+        // Ensure first applicant has is_primary: true and user_id, others have is_primary: false
+        const applicantsWithPrimary = formData.applicants.map((p, index) => ({
+            ...p,
+            party_type: PartyType.APPLICANT,
+            is_primary: index === 0,
+            user_id: index === 0 ? (p.user_id ?? user?.id ?? null) : (p.user_id ?? null),
+        }));
+
+        const allFormParties = [
+            ...applicantsWithPrimary,
+            ...(formData.inventors || []).map(p => ({
+                ...p,
+                party_type: PartyType.INVENTOR,
+                is_primary: false,
+                user_id: p.user_id ?? null,
+            })),
+        ];
+
+        // Get IDs of parties currently in the form
+        const formPartyIds = allFormParties
+            .map(p => (p as { id?: number }).id)
+            .filter((id): id is number => id !== undefined);
+
+        // Delete parties that exist in Redux but not in form (user removed them)
+        const partiesToDelete = parties.filter(p => p.id && !formPartyIds.includes(p.id));
+        for (const party of partiesToDelete) {
+            const result = await dispatch(deleteParty({
+                applicationId: currentApplication.id,
+                partyId: party.id,
+            }));
+            if (deleteParty.rejected.match(result)) {
+                return false;
+            }
+        }
+
+        const savedParties: ApplicationParty[] = [];
+
+        // Create or update parties and capture returned DB IDs
+        for (const party of allFormParties) {
+            const partyWithId = party as { id?: number } & typeof party;
+            if (partyWithId.id) {
+                const result = await dispatch(updateParty({
+                    applicationId: currentApplication.id,
+                    partyId: partyWithId.id,
+                    data: party as CreatePartyDTO,
+                }));
+                if (updateParty.rejected.match(result)) {
+                    return false;
+                }
+                savedParties.push(result.payload as ApplicationParty);
+            } else {
+                const result = await dispatch(addParty({
+                    applicationId: currentApplication.id,
+                    data: party as CreatePartyDTO,
+                }));
+                if (addParty.rejected.match(result)) {
+                    return false;
+                }
+                savedParties.push(result.payload as ApplicationParty);
+            }
+        }
+
+        // Sync saved IDs back to form so Back -> Next does not duplicate/recreate parties
+        const mapSavedToForm = (p: ApplicationParty) => ({
+            id: p.id,
+            party_type: p.party_type,
+            name: p.name,
+            address: p.address,
+            nationality: p.nationality || 'Việt Nam',
+            country_code: p.country_code || 'VN',
+            email: p.email || '',
+            phone: p.phone || '',
+            id_number: p.id_number || null,
+            id_type: p.id_type || null,
+            is_primary: p.is_primary ?? false,
+            share_percentage: p.share_percentage || null,
+            user_id: p.user_id ?? null,
+        });
+        partiesMethods.reset({
+            applicants: savedParties.filter((p) => p.party_type === PartyType.APPLICANT).map(mapSavedToForm),
+            inventors: savedParties.filter((p) => p.party_type === PartyType.INVENTOR).map(mapSavedToForm),
+        });
+
+        // Persist applicant_is_inventor flag on the application
+        await dispatch(updateApplication({
+            id: currentApplication.id,
+            data: { applicant_is_inventor: applicantIsInventor },
+        }));
+
+        return true;
+    };
+
     const handleNext = async () => {
         let isValid = false;
         let hasApiError = false;
@@ -392,109 +492,12 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                     }
                 }
                 break;
-            case 2:
-                isValid = await partiesMethods.trigger();
-                if (isValid && currentApplication?.id) {
-                    // Save parties - sync with backend (create, update, delete)
-                    const formData = partiesMethods.getValues();
-
-                    // Ensure first applicant has is_primary: true and user_id, others have is_primary: false
-                    const applicantsWithPrimary = formData.applicants.map((p, index) => ({
-                        ...p,
-                        party_type: PartyType.APPLICANT,
-                        is_primary: index === 0,
-                        user_id: index === 0 ? (p.user_id ?? user?.id ?? null) : (p.user_id ?? null),
-                    }));
-
-                    const allFormParties = [
-                        ...applicantsWithPrimary,
-                        ...(formData.inventors || []).map(p => ({
-                            ...p,
-                            party_type: PartyType.INVENTOR,
-                            is_primary: false,
-                            user_id: p.user_id ?? null,
-                        })),
-                    ];
-
-                    // Get IDs of parties currently in the form
-                    const formPartyIds = allFormParties
-                        .map(p => (p as { id?: number }).id)
-                        .filter((id): id is number => id !== undefined);
-
-                    // Delete parties that exist in Redux but not in form (user removed them)
-                    const partiesToDelete = parties.filter(p => p.id && !formPartyIds.includes(p.id));
-                    for (const party of partiesToDelete) {
-                        const result = await dispatch(deleteParty({
-                            applicationId: currentApplication.id,
-                            partyId: party.id,
-                        }));
-                        if (deleteParty.rejected.match(result)) {
-                            hasApiError = true;
-                            break;
-                        }
-                    }
-
-                    if (hasApiError) break;
-
-                    const savedParties: ApplicationParty[] = [];
-
-                    // Create or update parties and capture returned DB IDs
-                    for (const party of allFormParties) {
-                        const partyWithId = party as { id?: number } & typeof party;
-                        if (partyWithId.id) {
-                            const result = await dispatch(updateParty({
-                                applicationId: currentApplication.id,
-                                partyId: partyWithId.id,
-                                data: party as CreatePartyDTO,
-                            }));
-                            if (updateParty.rejected.match(result)) {
-                                hasApiError = true;
-                                break;
-                            }
-                            savedParties.push(result.payload as ApplicationParty);
-                        } else {
-                            const result = await dispatch(addParty({
-                                applicationId: currentApplication.id,
-                                data: party as CreatePartyDTO,
-                            }));
-                            if (addParty.rejected.match(result)) {
-                                hasApiError = true;
-                                break;
-                            }
-                            savedParties.push(result.payload as ApplicationParty);
-                        }
-                    }
-
-                    if (!hasApiError) {
-                        // Sync saved IDs back to form so Back -> Next does not duplicate/recreate parties
-                        const mapSavedToForm = (p: ApplicationParty) => ({
-                            id: p.id,
-                            party_type: p.party_type,
-                            name: p.name,
-                            address: p.address,
-                            nationality: p.nationality || 'Việt Nam',
-                            country_code: p.country_code || 'VN',
-                            email: p.email || '',
-                            phone: p.phone || '',
-                            id_number: p.id_number || null,
-                            id_type: p.id_type || null,
-                            is_primary: p.is_primary ?? false,
-                            share_percentage: p.share_percentage || null,
-                            user_id: p.user_id ?? null,
-                        });
-                        partiesMethods.reset({
-                            applicants: savedParties.filter((p) => p.party_type === PartyType.APPLICANT).map(mapSavedToForm),
-                            inventors: savedParties.filter((p) => p.party_type === PartyType.INVENTOR).map(mapSavedToForm),
-                        });
-
-                        // Persist applicant_is_inventor flag on the application
-                        await dispatch(updateApplication({
-                            id: currentApplication.id,
-                            data: { applicant_is_inventor: applicantIsInventor },
-                        }));
-                    }
-                }
+            case 2: {
+                const saved = await savePartiesStep();
+                isValid = saved;
+                hasApiError = !saved;
                 break;
+            }
             case 3: {
                 const errorsList = validateStep3();
                 if (errorsList.length > 0) {
@@ -539,7 +542,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         await dispatch(uploadAttachment({
             applicationId: currentApplication.id,
             data: { file, attachment_type: type, description },
-        }));
+        })).unwrap();
     };
 
     const handleDeleteAttachment = async (attachmentId: number) => {
@@ -548,7 +551,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         await dispatch(deleteAttachment({
             applicationId: currentApplication.id,
             attachmentId,
-        }));
+        })).unwrap();
     };
 
     const handleSubmit = async () => {
@@ -568,14 +571,21 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
     const handleSaveDraft = async () => {
         if (currentStep === 1) {
             const isValid = await basicInfoMethods.trigger();
-            if (isValid) {
-                const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
-                if (currentApplication?.id) {
-                    await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
-                } else {
-                    await dispatch(createApplication(cleanData));
-                }
+            if (!isValid) return;
+            const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
+            if (currentApplication?.id) {
+                const result = await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
+                if (updateApplication.rejected.match(result)) return;
+            } else {
+                const result = await dispatch(createApplication(cleanData));
+                if (createApplication.rejected.match(result)) return;
             }
+        } else if (currentStep === 2) {
+            const saved = await savePartiesStep();
+            if (!saved) return;
+        } else if (currentStep === 3 && currentApplication?.id) {
+            const savedMetrics = await handleSaveMetrics();
+            if (!savedMetrics) return;
         }
 
         navigate('/app/applications');

@@ -477,13 +477,13 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                                                 {line.label}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-center">
-                                                {line.units}
+                                                {Number(line.units).toLocaleString('vi-VN')}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-right">
-                                                {line.unit_price.toLocaleString()} {latestFeeQuote.currency}
+                                                {Number(line.unit_price).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-right">
-                                                {line.amount.toLocaleString()} {latestFeeQuote.currency}
+                                                {Number(line.amount).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                             </td>
                                         </tr>
                                     ))}
@@ -494,7 +494,7 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                                             {t('application.steps.review.totalFee')}
                                         </td>
                                         <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white">
-                                            {latestFeeQuote.total_amount.toLocaleString()} {latestFeeQuote.currency}
+                                            {Number(latestFeeQuote.total_amount).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                         </td>
                                     </tr>
                                 </tfoot>

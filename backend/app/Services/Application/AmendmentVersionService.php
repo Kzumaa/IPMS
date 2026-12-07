@@ -211,11 +211,12 @@ class AmendmentVersionService
 
             // Refresh application for snapshot
             $application->refresh();
+            $nextVersion = $application->current_version + 1;
 
             // Create version record with field changes
             $version = ApplicationVersion::create([
                 'application_id' => $application->id,
-                'version_number' => $pending->version_number,
+                'version_number' => $nextVersion,
                 'amendment_request_id' => $pending->request_id,
                 'snapshot_data' => $this->versioningService->captureSnapshot($application),
                 'change_summary' => $pending->request->amendment?->change_summary ?? 'Amendment applied',
@@ -225,7 +226,7 @@ class AmendmentVersionService
             ]);
 
             // Update application version number
-            $application->update(['current_version' => $pending->version_number]);
+            $application->update(['current_version' => $nextVersion]);
 
             return $version;
         });
@@ -237,6 +238,9 @@ class AmendmentVersionService
     public function discardPendingVersion(ApplicationPendingVersion $pending): void
     {
         DB::transaction(function () use ($pending) {
+            // Clean up unapproved request attachments
+            $pending->request?->attachments()->where('is_current', false)->delete();
+
             // Unlink from amendment
             if ($pending->request->amendment) {
                 $pending->request->amendment->update(['pending_version_id' => null]);
@@ -347,6 +351,7 @@ class AmendmentVersionService
     {
         // Compare using both naming conventions (backend: snapshot_*, frontend: name/email/address)
         $compareFields = [
+            ['role', 'party_type'],
             ['snapshot_name', 'name'],
             ['snapshot_email', 'email'],
             ['snapshot_address', 'address'],
@@ -356,8 +361,8 @@ class AmendmentVersionService
         ];
 
         foreach ($compareFields as $fieldPair) {
-            $aValue = $a[$fieldPair[0]] ?? $a[$fieldPair[1]] ?? null;
-            $bValue = $b[$fieldPair[0]] ?? $b[$fieldPair[1]] ?? null;
+            $aValue = trim((string) ($a[$fieldPair[0]] ?? $a[$fieldPair[1]] ?? ''));
+            $bValue = trim((string) ($b[$fieldPair[0]] ?? $b[$fieldPair[1]] ?? ''));
             if ($aValue !== $bValue) {
                 return true;
             }
@@ -471,6 +476,7 @@ class AmendmentVersionService
 
         $compareFields = [
             'description_pages',
+            'abstract_pages',
             'claims_total',
             'claims_independent',
             'drawings_images',

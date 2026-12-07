@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Request;
 
+use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
@@ -63,7 +64,7 @@ class SplitController extends Controller
 
         $request = $this->splitService->findWithDetails($requestId);
 
-        if (!$request || $request->application_id !== $applicationId) {
+        if (!$request || $request->application_id !== $applicationId || $request->type !== RequestType::SPLIT) {
             abort(404, 'Split request not found.');
         }
 
@@ -78,6 +79,7 @@ class SplitController extends Controller
         $this->authorize('update', $application);
 
         $splitRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::SPLIT)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -94,6 +96,7 @@ class SplitController extends Controller
         $this->authorize('update', $application);
 
         $splitRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::SPLIT)
             ->where('id', $requestId)
             ->firstOrFail();
 

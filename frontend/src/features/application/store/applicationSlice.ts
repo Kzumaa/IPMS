@@ -531,7 +531,10 @@ export const applicationSlice = createSlice({
                 state.attachments = action.payload;
             })
             .addCase(uploadAttachment.fulfilled, (state, action) => {
-                state.attachments.push(action.payload);
+                state.attachments = [
+                    ...state.attachments.filter((a) => a.attachment_type !== action.payload.attachment_type),
+                    action.payload,
+                ];
             })
             .addCase(deleteAttachment.fulfilled, (state, action) => {
                 state.attachments = state.attachments.filter(a => a.id !== action.payload);

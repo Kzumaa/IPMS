@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { createLicense, submitLicense } from '../../features/request/store/requestSlice';
+import { createLicense, submitLicense, resetError } from '../../features/request/store/requestSlice';
 import { fetchApplication } from '../../features/application/store/applicationSlice';
 import { LicenseForm } from '../../features/request/components/forms';
 import type { LicenseFormData } from '../../features/request/schemas/requestSchemas';
@@ -14,11 +14,12 @@ const CreateLicensePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { loading, error } = useAppSelector((state) => state.request);
+  const { loading, submitting, error } = useAppSelector((state) => state.request);
   const { currentApplication, loading: applicationLoading } = useAppSelector((state) => state.application);
   const applicationId = parseInt(id || '0', 10);
 
   useEffect(() => {
+    dispatch(resetError());
     if (applicationId) {
       dispatch(fetchApplication(applicationId));
     }
@@ -32,8 +33,10 @@ const CreateLicensePage: React.FC = () => {
     if (createLicense.fulfilled.match(result)) {
       // Auto-submit after creation so status goes from DRAFT to SUBMITTED
       const requestId = result.payload.id;
-      await dispatch(submitLicense({ applicationId, requestId }));
-      navigate(`/app/applications/${applicationId}`);
+      const submitResult = await dispatch(submitLicense({ applicationId, requestId }));
+      if (submitLicense.fulfilled.match(submitResult)) {
+        navigate(`/app/applications/${applicationId}`);
+      }
     }
   };
 
@@ -104,7 +107,7 @@ const CreateLicensePage: React.FC = () => {
             <LicenseForm
               onSubmit={handleSubmit}
               onCancel={handleCancel}
-              loading={loading}
+              loading={loading || submitting}
             />
           </div>
         )}

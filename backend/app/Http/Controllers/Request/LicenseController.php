@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Request;
 
 use App\Enums\LicenseType;
+use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
@@ -80,7 +81,7 @@ class LicenseController extends Controller
 
         $request = $this->licenseService->findWithDetails($requestId);
 
-        if (!$request || $request->application_id !== $applicationId) {
+        if (!$request || $request->application_id !== $applicationId || $request->type !== RequestType::LICENSE) {
             abort(404, 'License request not found.');
         }
 
@@ -95,6 +96,7 @@ class LicenseController extends Controller
         $this->authorize('update', $application);
 
         $licenseRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::LICENSE)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -111,6 +113,7 @@ class LicenseController extends Controller
         $this->authorize('update', $application);
 
         $licenseRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::LICENSE)
             ->where('id', $requestId)
             ->firstOrFail();
 

@@ -1,9 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAppDispatch } from '../../store/hooks';
+import { setRedirecting } from '../../features/payment/store/paymentSlice';
 
 const PaymentCancelPage: React.FC = () => {
     const { t } = useTranslation();
+    const dispatch = useAppDispatch();
+
+    useEffect(() => {
+        dispatch(setRedirecting(false));
+    }, [dispatch]);
 
     return (
         <div className="flex flex-col items-center justify-center min-h-[60vh] px-4">

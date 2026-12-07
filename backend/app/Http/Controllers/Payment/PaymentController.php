@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Payment;
 
 use App\Enums\ApplicationStatus;
+use App\Enums\RequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Models\Application;
@@ -41,7 +42,7 @@ class PaymentController extends Controller
             'cancel_url' => ['required', 'url'],
         ]);
 
-        $feeQuote = FeeQuote::with('application')->findOrFail($request->fee_quote_id);
+        $feeQuote = FeeQuote::with(['application', 'request'])->findOrFail($request->fee_quote_id);
 
         // Check if fee quote is already paid, superseded, or zero amount
         if ($feeQuote->status === 'PAID') {
@@ -76,6 +77,19 @@ class PaymentController extends Controller
             ], 400);
         }
 
+        if ($feeQuote->request) {
+            if ($feeQuote->request->status === RequestStatus::DRAFT) {
+                return response()->json([
+                    'error' => 'Please submit the request before paying fees.',
+                ], 400);
+            }
+            if ($feeQuote->request->status === RequestStatus::REFUSED) {
+                return response()->json([
+                    'error' => 'Cannot pay for a refused request.',
+                ], 400);
+            }
+        }
+
         $result = $this->paymentService->createCheckoutSession(
             $feeQuote,
             $request->success_url,
@@ -100,10 +114,16 @@ class PaymentController extends Controller
 
         $schedule = MaintenanceSchedule::with('protectionTitle.application')->findOrFail($scheduleId);
 
-        // Check if already paid
+        // Check if already paid or cancelled / inactive title
         if ($schedule->status === 'PAID') {
             return response()->json([
                 'error' => 'This maintenance fee has already been paid',
+            ], 400);
+        }
+
+        if ($schedule->status === 'CANCELLED' || $schedule->protectionTitle?->status !== 'ACTIVE') {
+            return response()->json([
+                'error' => 'This maintenance schedule is no longer active or payable.',
             ], 400);
         }
 
@@ -261,7 +281,7 @@ class PaymentController extends Controller
                 'data' => new PaymentResource($payment),
                 'message' => 'Refund processed successfully',
             ]);
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException|\Stripe\Exception\ApiErrorException $e) {
             return response()->json([
                 'error' => $e->getMessage(),
             ], 400);

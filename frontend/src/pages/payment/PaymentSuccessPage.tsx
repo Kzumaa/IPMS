@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
@@ -12,8 +12,10 @@ const PaymentSuccessPage: React.FC = () => {
     const { currentPayment, loading, error } = useAppSelector(state => state.payment);
 
     const sessionId = searchParams.get('session_id');
+    const [pollCount, setPollCount] = useState(0);
 
     useEffect(() => {
+        setPollCount(0);
         if (sessionId) {
             dispatch(fetchPaymentStatus(sessionId));
         }
@@ -22,6 +24,19 @@ const PaymentSuccessPage: React.FC = () => {
             dispatch(clearCurrentPayment());
         };
     }, [dispatch, sessionId]);
+
+    useEffect(() => {
+        if (!sessionId || !currentPayment) return;
+        const isPendingStatus = currentPayment.status === 'PENDING' || currentPayment.status === 'PROCESSING';
+        if (!isPendingStatus || pollCount >= 5) return;
+
+        const timer = setTimeout(() => {
+            setPollCount((prev) => prev + 1);
+            dispatch(fetchPaymentStatus(sessionId));
+        }, 2000);
+
+        return () => clearTimeout(timer);
+    }, [dispatch, sessionId, currentPayment, pollCount]);
 
     if (!sessionId) {
         return (
@@ -42,7 +57,7 @@ const PaymentSuccessPage: React.FC = () => {
         );
     }
 
-    if (loading) {
+    if (loading && !currentPayment) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] px-4">
                 <div className="bg-white dark:bg-slate-800 rounded-lg p-8 shadow-lg text-center max-w-md w-full">
@@ -72,7 +87,7 @@ const PaymentSuccessPage: React.FC = () => {
         );
     }
 
-    if (error) {
+    if (error && !currentPayment) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] px-4">
                 <div className="bg-white dark:bg-slate-800 rounded-lg p-8 shadow-lg text-center max-w-md w-full">
@@ -98,18 +113,51 @@ const PaymentSuccessPage: React.FC = () => {
         ? new Intl.NumberFormat('vi-VN').format(Number(currentPayment.amount))
         : '';
 
+    const isPending = !currentPayment || currentPayment.status === 'PENDING' || currentPayment.status === 'PROCESSING';
+    const isFailed = currentPayment?.status === 'FAILED' || currentPayment?.status === 'EXPIRED' || currentPayment?.status === 'CANCELLED';
+
     return (
         <div className="flex flex-col items-center justify-center min-h-[60vh] px-4">
             <div className="bg-white dark:bg-slate-800 rounded-lg p-8 shadow-lg text-center max-w-md w-full">
-                <span className="material-symbols-outlined text-6xl text-green-600">
-                    check_circle
-                </span>
-                <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-white">
-                    {t('payment.success.title')}
-                </h1>
-                <p className="mt-2 text-slate-600 dark:text-slate-400">
-                    {t('payment.success.message')}
-                </p>
+                {isPending ? (
+                    <>
+                        <span className="material-symbols-outlined text-6xl text-amber-500 animate-pulse">
+                            hourglass_top
+                        </span>
+                        <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-white">
+                            {t('payment.pending.title', 'Payment Processing')}
+                        </h1>
+                        <p className="mt-2 text-slate-600 dark:text-slate-400">
+                            {pollCount >= 5
+                                ? t('payment.pending.delayed', 'Confirmation is taking longer than expected. Please check your Fees page shortly.')
+                                : t('payment.pending.message', 'Confirming your payment with Stripe. Please wait...')}
+                        </p>
+                    </>
+                ) : isFailed ? (
+                    <>
+                        <span className="material-symbols-outlined text-6xl text-red-600">
+                            error
+                        </span>
+                        <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-white">
+                            {t('payment.failed.title', 'Payment Not Completed')}
+                        </h1>
+                        <p className="mt-2 text-slate-600 dark:text-slate-400">
+                            {t('payment.failed.message', 'This payment session was not completed.')}
+                        </p>
+                    </>
+                ) : (
+                    <>
+                        <span className="material-symbols-outlined text-6xl text-green-600">
+                            check_circle
+                        </span>
+                        <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-white">
+                            {t('payment.success.title')}
+                        </h1>
+                        <p className="mt-2 text-slate-600 dark:text-slate-400">
+                            {t('payment.success.message')}
+                        </p>
+                    </>
+                )}
 
                 {currentPayment && (
                     <div className="mt-6 p-4 bg-slate-50 dark:bg-slate-700 rounded-lg text-left">

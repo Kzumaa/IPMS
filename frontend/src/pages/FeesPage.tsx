@@ -29,7 +29,7 @@ const getRequestSlug = (type: string): string => {
 const FeesPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const dispatch = useAppDispatch();
-  const { payments, loading: paymentLoading } = useAppSelector(
+  const { payments } = useAppSelector(
     (state) => state.payment,
   );
 
@@ -146,7 +146,7 @@ const FeesPage: React.FC = () => {
     );
   };
 
-  const loading = quotesLoading || paymentLoading;
+  const loading = quotesLoading;
 
   return (
     <div className="flex flex-1 flex-col p-6">
@@ -383,12 +383,20 @@ const FeesPage: React.FC = () => {
                                 </span>
                               </td>
                               <td className="px-6 py-4 text-right">
-                                <PaymentButton
-                                  feeQuoteId={quote.id}
-                                  amount={quote.total_amount}
-                                  currency={quote.currency}
-                                  size="sm"
-                                />
+                                {quote.request && ["DRAFT", "REFUSED"].includes(quote.request.status) ? (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+                                    {quote.request.status === "DRAFT"
+                                      ? t("request.submitFirst", "Submit request first")
+                                      : quote.request.status}
+                                  </span>
+                                ) : (
+                                  <PaymentButton
+                                    feeQuoteId={quote.id}
+                                    amount={quote.total_amount}
+                                    currency={quote.currency}
+                                    size="sm"
+                                  />
+                                )}
                               </td>
                             </tr>
                             {isExpanded && quote.lines && quote.lines.length > 0 && (

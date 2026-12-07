@@ -6,6 +6,7 @@ namespace App\Services\Request;
 
 use App\Enums\ApplicationStatus;
 use App\Enums\LicenseType;
+use App\Enums\RequestStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
 use App\Models\ApplicationParty;
@@ -187,6 +188,42 @@ class LicenseService extends BaseRequestService
             ]);
         }
 
+        if ($application->expiry_date && $validTo->gt($application->expiry_date)) {
+            throw ValidationException::withMessages([
+                'valid_to' => 'License end date cannot exceed the protection title expiry date.',
+            ]);
+        }
+
+        // Validate exclusive license constraints
+        if ($licenseType === LicenseType::EXCLUSIVE) {
+            if (count($licenseeUserIds) > 1) {
+                throw ValidationException::withMessages([
+                    'licensee_user_ids' => 'An exclusive license can only grant rights to a single licensee.',
+                ]);
+            }
+
+            $overlappingExclusive = $application->requests()
+                ->where('type', RequestType::LICENSE)
+                ->whereIn('status', [
+                    RequestStatus::DRAFT,
+                    RequestStatus::SUBMITTED,
+                    RequestStatus::EXAMINING,
+                    RequestStatus::APPROVED,
+                ])
+                ->whereHas('license', function ($q) use ($validFrom, $validTo) {
+                    $q->where('license_type', LicenseType::EXCLUSIVE)
+                        ->where('valid_from', '<=', $validTo->toDateString())
+                        ->where('valid_to', '>=', $validFrom->toDateString());
+                })
+                ->exists();
+
+            if ($overlappingExclusive) {
+                throw ValidationException::withMessages([
+                    'license_type' => 'An active or pending exclusive license overlaps with the requested period.',
+                ]);
+            }
+        }
+
         return DB::transaction(function () use ($application, $userId, $licensorUserId, $licenseeUserIds, $licenseType, $validFrom, $validTo, $scopeTerritory, $scopeProducts, $contractNumber) {
             $request = $this->createRequest($application, $userId);
 
@@ -267,7 +304,10 @@ class LicenseService extends BaseRequestService
                 $request->feeQuote->delete();
             }
 
-            $request->license()->delete();
+            if ($request->license) {
+                $request->license->licensees()->delete();
+                $request->license->delete();
+            }
 
             return $request->delete();
         });

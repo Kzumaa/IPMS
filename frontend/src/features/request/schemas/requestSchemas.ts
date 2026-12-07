@@ -60,7 +60,7 @@ export type AssignmentFormData = z.infer<typeof assignmentBaseSchema>;
 const licenseBaseSchema = z.object({
   licensor_user_id: z.number({
     message: 'Vui lòng chọn bên cấp phép',
-  }),
+  }).positive('Vui lòng chọn bên cấp phép'),
   licensee_user_ids: z
     .array(z.number(), {
       message: 'Vui lòng chọn bên được cấp phép',
@@ -123,7 +123,7 @@ export const complaintSchema = z.object({
   grounds: z
     .string()
     .min(50, 'Lý do khiếu nại phải có ít nhất 50 ký tự')
-    .max(10000, 'Lý do khiếu nại không được quá 10000 ký tự'),
+    .max(5000, 'Lý do khiếu nại không được quá 5000 ký tự'),
 });
 
 export type ComplaintFormData = z.infer<typeof complaintSchema>;
@@ -140,7 +140,7 @@ export type RenewalFormData = z.infer<typeof renewalSchema>;
 
 // Termination Schema
 export const terminationSchema = z.object({
-  reason: z.string().max(5000, 'Lý do chấm dứt không được quá 5000 ký tự').optional(),
+  reason: z.string().max(2000, 'Lý do chấm dứt không được quá 2000 ký tự').optional(),
 });
 
 export type TerminationFormData = z.infer<typeof terminationSchema>;

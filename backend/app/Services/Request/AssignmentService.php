@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Request;
 
+use App\Enums\ApplicationStatus;
 use App\Enums\RequestType;
 use App\Enums\TransferType;
 use App\Models\Application;
@@ -33,6 +34,24 @@ class AssignmentService extends BaseRequestService
         return 'REQ-ASSIGN';
     }
 
+    protected function validateCanCreateRequest(Application $application): void
+    {
+        parent::validateCanCreateRequest($application);
+
+        if (in_array($application->status, [
+            ApplicationStatus::DECLINED,
+            ApplicationStatus::WITHDRAWN,
+            ApplicationStatus::TERMINATED,
+            ApplicationStatus::UNDER_AMENDMENT,
+            ApplicationStatus::COMPLAINING,
+            ApplicationStatus::CHECKING_COMPLAINT,
+        ], true)) {
+            throw ValidationException::withMessages([
+                'application' => 'Ownership assignment is not allowed in the current application status.',
+            ]);
+        }
+    }
+
     /**
      * Create a new assignment/transfer request.
      */
@@ -45,6 +64,11 @@ class AssignmentService extends BaseRequestService
         ?string $contractNumber = null,
         ?Carbon $contractDate = null
     ): ApplicationRequest {
+        if ($assignorUserId === $assigneeUserId) {
+            throw ValidationException::withMessages([
+                'assignee' => 'Assignee cannot be the same user as the assignor.',
+            ]);
+        }
         // Validate assignor is current owner
         $currentOwner = $application->activeParties()
             ->where('role', 'APPLICANT')

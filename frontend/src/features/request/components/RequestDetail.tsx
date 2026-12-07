@@ -287,7 +287,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                     className="text-xs text-slate-600 dark:text-slate-400 ml-2"
                                   >
                                     •{" "}
-                                    {doc.filename || doc.doc_type || "Document"}
+                                    {doc.original_filename || doc.filename || doc.doc_type || "Document"}
                                     {doc.doc_type && ` (${doc.doc_type})`}
                                   </li>
                                 ))}
@@ -308,7 +308,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                     className="text-xs text-slate-600 dark:text-slate-400 ml-2 line-through"
                                   >
                                     •{" "}
-                                    {doc.filename || doc.doc_type || "Document"}
+                                    {doc.original_filename || doc.filename || doc.doc_type || "Document"}
                                     {doc.doc_type && ` (${doc.doc_type})`}
                                   </li>
                                 ))}
@@ -347,7 +347,8 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                                   className="text-xs text-slate-600 dark:text-slate-400 ml-2 line-through"
                                                 >
                                                   •{" "}
-                                                  {file.filename ||
+                                                  {file.original_filename ||
+                                                    file.filename ||
                                                     "Unknown file"}
                                                 </li>
                                               )
@@ -371,7 +372,8 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                                   className="text-xs text-slate-600 dark:text-slate-400 ml-2"
                                                 >
                                                   •{" "}
-                                                  {file.filename ||
+                                                  {file.original_filename ||
+                                                    file.filename ||
                                                     "Unknown file"}
                                                 </li>
                                               )
@@ -384,6 +386,98 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                               )}
                             </div>
                           )}
+                        </div>
+                      );
+                    }
+
+                    if (
+                      field === "priority_claims" &&
+                      typeof change === "object" &&
+                      change !== null &&
+                      (change.added || change.removed)
+                    ) {
+                      return (
+                        <div
+                          key={field}
+                          className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3"
+                        >
+                          <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            {getFieldLabel(field)}
+                          </div>
+                          {change.added && change.added.length > 0 && (
+                            <div className="mb-2">
+                              <span className="text-xs font-semibold text-green-600 dark:text-green-400">
+                                Added ({change.added.length}):
+                              </span>
+                              <ul className="mt-1 space-y-1">
+                                {change.added.map((claim: any, idx: number) => (
+                                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 ml-2">
+                                    • {claim.country_code} {claim.number || claim.app_no} ({formatDate(claim.filing_date)})
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {change.removed && change.removed.length > 0 && (
+                            <div>
+                              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                                Removed ({change.removed.length}):
+                              </span>
+                              <ul className="mt-1 space-y-1">
+                                {change.removed.map((claim: any, idx: number) => (
+                                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 ml-2 line-through">
+                                    • {claim.country_code} {claim.number || claim.app_no} ({formatDate(claim.filing_date)})
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    if (
+                      field === "metrics" &&
+                      typeof change === "object" &&
+                      change !== null &&
+                      (change.old || change.new)
+                    ) {
+                      const metricKeys = Array.from(
+                        new Set([
+                          ...Object.keys((change.old as Record<string, unknown>) || {}),
+                          ...Object.keys((change.new as Record<string, unknown>) || {}),
+                        ])
+                      ).filter(
+                        (k) =>
+                          ((change.old as Record<string, unknown>)?.[k] ?? null) !==
+                          ((change.new as Record<string, unknown>)?.[k] ?? null)
+                      );
+                      return (
+                        <div
+                          key={field}
+                          className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3"
+                        >
+                          <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            {getFieldLabel(field)}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            {metricKeys.map((k) => (
+                              <div key={k} className="flex items-center justify-between bg-white dark:bg-slate-800 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-600">
+                                <span className="text-slate-600 dark:text-slate-400 capitalize">
+                                  {k.replace(/_/g, " ")}
+                                </span>
+                                <span className="flex items-center gap-1.5 font-medium">
+                                  <span className="text-red-600 dark:text-red-400 line-through">
+                                    {String((change.old as Record<string, unknown>)?.[k] ?? "-")}
+                                  </span>
+                                  <span>→</span>
+                                  <span className="text-green-600 dark:text-green-400">
+                                    {String((change.new as Record<string, unknown>)?.[k] ?? "-")}
+                                  </span>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       );
                     }
@@ -967,7 +1061,8 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                     {t("request.feeStatus")}: {request.fee_quote.status}
                   </div>
                 </div>
-                {["DRAFT", "PENDING", "FINAL"].includes(request.fee_quote.status) &&
+                {!["DRAFT", "REFUSED"].includes(request.status) &&
+                  ["DRAFT", "PENDING", "FINAL"].includes(request.fee_quote.status) &&
                   Number(request.fee_quote.total_amount) > 0 && (
                     <PaymentButton
                       feeQuoteId={request.fee_quote.id}
@@ -982,7 +1077,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
         )}
 
         {/* Processing Notes */}
-        {request.processing_notes && (
+        {request.processing_notes && request.type !== "SPLIT" && (
           <div className="border-t border-slate-200 dark:border-slate-700 pt-6">
             <h4 className="font-medium text-slate-900 dark:text-white mb-2">
               {t("request.processingNotes")}
@@ -1002,6 +1097,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
               <button
                 type="button"
                 onClick={onDelete}
+                disabled={loading || submitting}
                 className="px-4 py-2 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-600
                   rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
               >

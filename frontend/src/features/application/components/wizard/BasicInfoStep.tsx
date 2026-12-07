@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useFormContext, useFieldArray } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { FormInput, FormSelect, FormCheckbox } from "../forms";
@@ -114,9 +114,35 @@ const BasicInfoStep: React.FC = () => {
   const isPatentOrUtility =
     appType === AppType.PATENT || appType === AppType.UTILITY;
 
-  // Get app type options - only show PATENT and INDUSTRIAL_DESIGN (UTILITY merged with PATENT)
+  // Clear exclusive fields when switching app_type in wizard
+  const prevAppTypeRef = useRef<AppType | undefined>(appType);
+  useEffect(() => {
+    const prevType = prevAppTypeRef.current;
+    prevAppTypeRef.current = appType;
+    if (!prevType || !appType || prevType === appType) return;
+
+    if (appType === AppType.INDUSTRIAL_DESIGN) {
+      setValue("is_pct", false);
+      setValue("pct_number", "");
+      setValue("pct_filing_date", "");
+      setValue("pct_publication_date", "");
+      setValue("is_state_budget_task", false);
+      setValue("managing_agency_name", "");
+      setValue("task_name", "");
+      setValue("task_code", "");
+      setValue("ipc_classification", "");
+    } else if (prevType === AppType.INDUSTRIAL_DESIGN) {
+      setValue("locarno_classification", "");
+      setValue("field_of_use", "");
+    }
+  }, [appType, setValue]);
+
   const appTypeOptions = [
     { value: AppType.PATENT, label: t("application.appTypes.PATENT") },
+    {
+      value: AppType.UTILITY,
+      label: t("application.appTypes.UTILITY", "Utility Solution"),
+    },
     {
       value: AppType.INDUSTRIAL_DESIGN,
       label: t("application.appTypes.INDUSTRIAL_DESIGN"),
@@ -479,7 +505,14 @@ const BasicInfoStep: React.FC = () => {
                       type="radio"
                       value={option.value}
                       checked={priorityType === option.value}
-                      onChange={() => setValue("priority_type", option.value)}
+                      onChange={() => {
+                        setValue("priority_type", option.value);
+                        priorityClaims.forEach((_, idx) => {
+                          setValue(`priority_claims.${idx}.kind`, option.value, {
+                            shouldDirty: true,
+                          });
+                        });
+                      }}
                       className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
                     />
                     <span className="ml-2 text-sm text-slate-700 dark:text-slate-300">

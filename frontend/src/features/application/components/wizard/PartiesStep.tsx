@@ -509,8 +509,10 @@ const PartiesStep: React.FC<PartiesStepProps> = ({
                     </div>
                 </div>
 
-                {errors.applicants?.message && (
-                    <p className="text-sm text-red-500 mb-4">{errors.applicants.message}</p>
+                {((errors.applicants as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.applicants?.message) && (
+                    <p className="text-sm text-red-500 mb-4">
+                        {(errors.applicants as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.applicants?.message}
+                    </p>
                 )}
 
                 {/* Primary Applicant (first one) */}
@@ -628,8 +630,10 @@ const PartiesStep: React.FC<PartiesStepProps> = ({
                     </div>
                 </div>
 
-                {errors.inventors?.message && (
-                    <p className="text-sm text-red-500 mb-4">{errors.inventors.message}</p>
+                {((errors.inventors as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.inventors?.message) && (
+                    <p className="text-sm text-red-500 mb-4">
+                        {(errors.inventors as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.inventors?.message}
+                    </p>
                 )}
 
                 {/* Quick Option: Primary Applicant is also an Inventor/Author */}
@@ -672,7 +676,20 @@ const PartiesStep: React.FC<PartiesStepProps> = ({
                             key={field.id}
                             index={index}
                             partyType="inventors"
-                            onRemove={() => removeInventor(index)}
+                            onRemove={() => {
+                                const primary = getValues('applicants.0');
+                                const removed = getValues(`inventors.${index}`);
+                                removeInventor(index);
+                                if (primary && removed) {
+                                    const matchesPrimary =
+                                        (primary.user_id && removed.user_id === primary.user_id) ||
+                                        (primary.email && removed.email && primary.email.toLowerCase() === removed.email.toLowerCase()) ||
+                                        (primary.name && removed.name && primary.name === removed.name && !removed.user_id);
+                                    if (matchesPrimary) {
+                                        onToggleApplicantIsInventor?.(false);
+                                    }
+                                }
+                            }}
                             canRemove={true}
                             isIndustrialDesign={isIndustrialDesign}
                         />

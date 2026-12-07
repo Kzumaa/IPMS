@@ -38,10 +38,18 @@ class SplitService extends BaseRequestService
     {
         parent::validateCanCreateRequest($application);
 
-        // Cannot split if already granted or declined
-        if (in_array($application->status, [ApplicationStatus::GRANTED, ApplicationStatus::DECLINED])) {
+        // Cannot split granted or terminal/locked applications
+        if (in_array($application->status, [
+            ApplicationStatus::GRANTED,
+            ApplicationStatus::DECLINED,
+            ApplicationStatus::WITHDRAWN,
+            ApplicationStatus::TERMINATED,
+            ApplicationStatus::UNDER_AMENDMENT,
+            ApplicationStatus::COMPLAINING,
+            ApplicationStatus::CHECKING_COMPLAINT,
+        ], true)) {
             throw ValidationException::withMessages([
-                'application' => 'Cannot split an application that has been granted or declined.',
+                'application' => 'Cannot split an application in its current status.',
             ]);
         }
     }
@@ -105,13 +113,17 @@ class SplitService extends BaseRequestService
                 'snapshot_name' => $party->snapshot_name,
                 'snapshot_address' => $party->snapshot_address,
                 'snapshot_email' => $party->snapshot_email,
+                'phone' => $party->phone,
+                'id_number' => $party->id_number,
+                'id_type' => $party->id_type,
                 'nationality' => $party->nationality,
+                'nationality_text' => $party->nationality_text,
                 'is_primary' => $party->is_primary,
                 'valid_from' => now()->toDateString(),
             ]);
         }
 
-        // Copy priority claims
+        // Copy priority claims and sync metrics
         foreach ($parent->priorityClaims as $claim) {
             $child->priorityClaims()->create([
                 'kind' => $claim->kind,
@@ -121,6 +133,12 @@ class SplitService extends BaseRequestService
                 'agreement_name' => $claim->agreement_name,
             ]);
         }
+
+        $priorityCount = $parent->priorityClaims->count();
+        $child->metrics?->update([
+            'priority_count' => $priorityCount,
+            'has_priority' => $priorityCount > 0,
+        ]);
 
         // Update request with reference to child
         $request->update([

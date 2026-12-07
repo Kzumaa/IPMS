@@ -231,7 +231,10 @@ class RenewalService extends BaseRequestService
      */
     public function approveRenewalAfterPayment(ApplicationRequest $request): void
     {
-        if ($request->type !== RequestType::RENEWAL) {
+        if (
+            $request->type !== RequestType::RENEWAL ||
+            !in_array($request->status, [RequestStatus::SUBMITTED, RequestStatus::EXAMINING], true)
+        ) {
             return;
         }
 

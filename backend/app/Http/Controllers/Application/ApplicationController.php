@@ -127,20 +127,28 @@ class ApplicationController extends Controller
         }
 
         $userId = $user->id;
+        $today = now()->toDateString();
 
-        $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords'])
-            ->whereHas('requests', function ($query) use ($userId) {
+        $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords', 'protectionTitle'])
+            ->where('status', '!=', ApplicationStatus::TERMINATED)
+            ->whereHas('requests', function ($query) use ($userId, $today) {
                 $query->where('type', RequestType::LICENSE)
                     ->where('status', RequestStatus::APPROVED)
-                    ->whereHas('license.licensees', function ($licenseeQuery) use ($userId) {
-                        $licenseeQuery->where('licensee_user_id', $userId);
+                    ->whereHas('license', function ($licenseQuery) use ($userId, $today) {
+                        $licenseQuery->where('valid_to', '>=', $today)
+                            ->whereHas('licensees', function ($licenseeQuery) use ($userId) {
+                                $licenseeQuery->where('licensee_user_id', $userId);
+                            });
                     });
             })
-            ->with(['requests' => function ($query) use ($userId) {
+            ->with(['requests' => function ($query) use ($userId, $today) {
                 $query->where('type', RequestType::LICENSE)
                     ->where('status', RequestStatus::APPROVED)
-                    ->whereHas('license.licensees', function ($licenseeQuery) use ($userId) {
-                        $licenseeQuery->where('licensee_user_id', $userId);
+                    ->whereHas('license', function ($licenseQuery) use ($userId, $today) {
+                        $licenseQuery->where('valid_to', '>=', $today)
+                            ->whereHas('licensees', function ($licenseeQuery) use ($userId) {
+                                $licenseeQuery->where('licensee_user_id', $userId);
+                            });
                     })
                     ->with(['license.licensor', 'license.licensees.licensee']);
             }])

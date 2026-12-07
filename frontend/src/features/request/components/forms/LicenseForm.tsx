@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslation } from "react-i18next";
@@ -50,6 +50,12 @@ const LicenseForm: React.FC<LicenseFormProps> = ({
     },
   });
 
+  useEffect(() => {
+    if (!defaultValues?.licensor_user_id && currentUserId > 0) {
+      setValue("licensor_user_id", currentUserId, { shouldValidate: true });
+    }
+  }, [currentUserId, defaultValues?.licensor_user_id, setValue]);
+
   // Guard: user must be logged in
   if (!user) {
     return null;
@@ -65,7 +71,8 @@ const LicenseForm: React.FC<LicenseFormProps> = ({
     setSelectedLicensees(updatedLicensees);
     setValue(
       "licensee_user_ids",
-      updatedLicensees.map((l) => l.id)
+      updatedLicensees.map((l) => l.id),
+      { shouldValidate: true }
     );
   };
 
@@ -74,7 +81,8 @@ const LicenseForm: React.FC<LicenseFormProps> = ({
     setSelectedLicensees(updatedLicensees);
     setValue(
       "licensee_user_ids",
-      updatedLicensees.map((l) => l.id)
+      updatedLicensees.map((l) => l.id),
+      { shouldValidate: true }
     );
   };
 

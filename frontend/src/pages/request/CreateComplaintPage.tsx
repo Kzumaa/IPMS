@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
-import { createComplaint, submitComplaint, fetchAllRequests } from '../../features/request/store/requestSlice';
+import { createComplaint, submitComplaint, fetchAllRequests, resetError } from '../../features/request/store/requestSlice';
 import { fetchApplication } from '../../features/application/store/applicationSlice';
 import { ComplaintForm } from '../../features/request/components/forms';
 import type { ComplaintFormData } from '../../features/request/schemas/requestSchemas';
@@ -15,11 +15,12 @@ const CreateComplaintPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { loading, error, requests } = useAppSelector((state) => state.request);
+  const { loading, submitting, error, requests } = useAppSelector((state) => state.request);
   const { currentApplication } = useAppSelector((state) => state.application);
   const applicationId = parseInt(id || '0', 10);
 
   useEffect(() => {
+    dispatch(resetError());
     if (applicationId) {
       dispatch(fetchApplication(applicationId));
       dispatch(fetchAllRequests(applicationId));
@@ -37,8 +38,6 @@ const CreateComplaintPage: React.FC = () => {
   // Validate application status for complaint
   const complaintableStatuses: string[] = [
     ApplicationStatus.DECLINED,
-    ApplicationStatus.COMPLAINING,
-    ApplicationStatus.CHECKING_COMPLAINT,
   ];
   const canComplain = remainingComplaints > 0 && currentApplication && complaintableStatuses.includes(currentApplication.status);
 
@@ -119,7 +118,7 @@ const CreateComplaintPage: React.FC = () => {
             <ComplaintForm
               onSubmit={handleSubmit}
               onCancel={handleCancel}
-              loading={loading}
+              loading={loading || submitting}
               complaintNumber={complaintNumber}
               remainingComplaints={remainingComplaints}
               maxComplaints={MAX_COMPLAINTS}
