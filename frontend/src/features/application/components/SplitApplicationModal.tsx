@@ -38,7 +38,7 @@ const SplitApplicationModal: React.FC<SplitApplicationModalProps> = ({
       onClose();
 
       // Navigate to the new application
-      navigate(`/applications/${response.data.id}`);
+      navigate(`/app/applications/${response.data.id}`);
     } catch (err: unknown) {
       const errorMessage = err instanceof Error
         ? err.message

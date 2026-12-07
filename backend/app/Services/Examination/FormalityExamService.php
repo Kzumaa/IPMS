@@ -42,7 +42,21 @@ class FormalityExamService
             ]);
         }
 
+        if (!in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::FORMALITY_EXAM], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Formality examination can only be completed for SUBMITTED or FORMALITY_EXAM applications.',
+            ]);
+        }
+
         return DB::transaction(function () use ($application, $result, $notes) {
+            $application = Application::lockForUpdate()->findOrFail($application->id);
+
+            if (!in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::FORMALITY_EXAM], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Formality examination can only be completed for SUBMITTED or FORMALITY_EXAM applications.',
+                ]);
+            }
+
             // 1. Create Exam Record
             $record = $this->formalityExamRecordRepository->create([
                 'application_id' => $application->id,
@@ -54,8 +68,8 @@ class FormalityExamService
 
             // 2. Update Application Status
             if ($result === 'PASS') {
-                // Generate application number on formal acceptance
-                $appNo = $this->generateApplicationNumber($application);
+                // Generate application number on formal acceptance (preserve if already assigned)
+                $appNo = $application->app_no ?: $this->generateApplicationNumber($application);
 
                 // Transition to FORMALITY_PASSED - publication happens later when conditions are met
                 $this->applicationRepository->update($application, [
@@ -93,17 +107,18 @@ class FormalityExamService
 
         $year = now()->format('Y');
 
-        // Get the next sequence number for this type and year
-        $lastApp = Application::where('app_no', 'LIKE', "{$typePrefix}-{$year}-%")
-            ->orderByRaw("CAST(SUBSTRING(app_no FROM '\d+$') AS INTEGER) DESC")
-            ->first();
+        // Get all existing numbers with row lock (driver-safe across PostgreSQL, MySQL, and SQLite)
+        $existingNos = Application::where('app_no', 'LIKE', "{$typePrefix}-{$year}-%")
+            ->lockForUpdate()
+            ->pluck('app_no');
 
-        if ($lastApp && preg_match('/(\d+)$/', $lastApp->app_no, $matches)) {
-            $sequence = (int) $matches[1] + 1;
-        } else {
-            $sequence = 1;
+        $maxSeq = 0;
+        foreach ($existingNos as $existingNo) {
+            if (preg_match('/(\d+)$/', (string) $existingNo, $matches)) {
+                $maxSeq = max($maxSeq, (int) $matches[1]);
+            }
         }
 
-        return sprintf('%s-%s-%05d', $typePrefix, $year, $sequence);
+        return sprintf('%s-%s-%05d', $typePrefix, $year, $maxSeq + 1);
     }
 }

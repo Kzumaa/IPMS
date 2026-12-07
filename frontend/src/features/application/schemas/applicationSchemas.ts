@@ -18,21 +18,31 @@ export const sntcInfoSchema = z.object({
     project_code: z.string().max(100).optional().nullable(),
 });
 
-// Party validation schema (all fields required except ID number)
-export const partySchema = z.object({
+// Base party validation schema
+const basePartySchema = z.object({
     id: z.number().optional(), // Party ID for update/delete operations
     party_type: z.enum(PartyTypeValues as [PartyType, ...PartyType[]]),
     name: z.string().min(1, 'Tên là bắt buộc').max(255, 'Tên không được quá 255 ký tự'),
     address: z.string().min(1, 'Địa chỉ là bắt buộc').max(500, 'Địa chỉ không được quá 500 ký tự'),
     nationality: z.string().min(1, 'Quốc tịch là bắt buộc').max(100),
     country_code: z.string().max(2, 'Mã quốc gia phải có tối đa 2 ký tự').optional().nullable(),
-    email: z.string().min(1, 'Email là bắt buộc').email('Email không hợp lệ'),
-    phone: z.string().min(1, 'Số điện thoại là bắt buộc').max(20),
     id_number: z.string().max(50).optional().nullable(),
     id_type: z.string().max(50).optional().nullable(),
     is_primary: z.boolean().optional(),
     share_percentage: z.number().min(0).max(100).optional().nullable(),
     user_id: z.number().optional().nullable(), // Link to existing user
+});
+
+// Applicant validation schema (email and phone required)
+export const partySchema = basePartySchema.extend({
+    email: z.string().min(1, 'Email là bắt buộc').email('Email không hợp lệ'),
+    phone: z.string().min(1, 'Số điện thoại là bắt buộc').max(20),
+});
+
+// Inventor/Author validation schema (email and phone optional)
+export const inventorSchema = basePartySchema.extend({
+    email: z.union([z.literal(''), z.string().email('Email không hợp lệ')]).optional().nullable(),
+    phone: z.string().max(20).optional().nullable(),
 });
 
 // Protection title validation schema
@@ -101,6 +111,17 @@ export const basicInfoSchema = z.object({
         message: 'Thông tin nhiệm vụ NSNN là bắt buộc',
         path: ['managing_agency_name'],
     }
+).refine(
+    (data) => {
+        if (data.has_priority_claim) {
+            return Array.isArray(data.priority_claims) && data.priority_claims.length >= 1;
+        }
+        return true;
+    },
+    {
+        message: 'Vui lòng thêm ít nhất 1 yêu cầu hưởng quyền ưu tiên',
+        path: ['priority_claims'],
+    }
 );
 
 // Parties step schema (at least one applicant required, max 3 total including primary)
@@ -111,7 +132,7 @@ export const getPartiesSchema = (t: TFunction) => z.object({
     applicants: z.array(partySchema)
         .min(1, t('application.steps.review.validation.minApplicant'))
         .max(3, t('application.steps.review.validation.maxApplicant')),
-    inventors: z.array(partySchema)
+    inventors: z.array(inventorSchema)
         .min(1, t('application.steps.review.validation.minInventor'))
         .max(3, t('application.steps.review.validation.maxInventor')),
     // Representatives removed per requirement: "author implies applicant"
@@ -136,7 +157,8 @@ export const attachmentSchema = z.object({
 export type BasicInfoFormData = z.infer<typeof basicInfoSchema>;
 export type PartiesFormData = z.infer<ReturnType<typeof getPartiesSchema>>;
 export type ProtectionTitlesFormData = z.infer<typeof protectionTitlesSchema>;
-export type PartyFormData = z.infer<typeof partySchema>;
+export type PartyFormData = z.infer<typeof inventorSchema>;
+export type ApplicantFormData = z.infer<typeof partySchema>;
 export type ProtectionTitleFormData = z.infer<typeof protectionTitleSchema>;
 export type AttachmentFormData = z.infer<typeof attachmentSchema>;
 export type PriorityClaimFormData = z.infer<typeof priorityClaimSchema>;

@@ -8,10 +8,18 @@ import {
   deleteAssignment,
   deleteLicense,
   deleteSplit,
+  deleteComplaint,
+  deleteRenewal,
+  deleteTermination,
+  deleteWithdrawal,
   submitAmendment,
   submitAssignment,
   submitLicense,
   submitSplit,
+  submitComplaint,
+  submitRenewal,
+  submitTermination,
+  submitWithdrawal,
 } from '../../features/request/store/requestSlice';
 import { RequestDetail } from '../../features/request/components';
 import type { RequestType } from '../../features/request/types/enums';
@@ -22,6 +30,10 @@ const typeFromSlug = (slug: string): RequestType => {
     assignments: 'ASSIGNMENT',
     licenses: 'LICENSE',
     splits: 'SPLIT',
+    complaints: 'COMPLAINT',
+    renewals: 'RENEWAL',
+    terminations: 'TERMINATION',
+    withdrawals: 'WITHDRAWAL',
   };
   return mapping[slug] || 'AMENDMENT';
 };
@@ -51,6 +63,10 @@ const RequestDetailPage: React.FC = () => {
       ASSIGNMENT: deleteAssignment,
       LICENSE: deleteLicense,
       SPLIT: deleteSplit,
+      COMPLAINT: deleteComplaint,
+      RENEWAL: deleteRenewal,
+      TERMINATION: deleteTermination,
+      WITHDRAWAL: deleteWithdrawal,
     };
 
     const action = deleteActions[currentRequest.type as keyof typeof deleteActions];
@@ -70,6 +86,10 @@ const RequestDetailPage: React.FC = () => {
       ASSIGNMENT: submitAssignment,
       LICENSE: submitLicense,
       SPLIT: submitSplit,
+      COMPLAINT: submitComplaint,
+      RENEWAL: submitRenewal,
+      TERMINATION: submitTermination,
+      WITHDRAWAL: submitWithdrawal,
     };
 
     const action = submitActions[currentRequest.type as keyof typeof submitActions];

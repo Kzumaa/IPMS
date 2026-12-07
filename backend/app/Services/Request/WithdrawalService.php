@@ -18,10 +18,9 @@ use Illuminate\Validation\ValidationException;
 class WithdrawalService extends BaseRequestService
 {
     /**
-     * Statuses that allow withdrawal (pre-grant statuses).
+     * Statuses that allow withdrawal (post-submission pre-grant statuses).
      */
     private const WITHDRAWABLE_STATUSES = [
-        ApplicationStatus::DRAFT,
         ApplicationStatus::SUBMITTED,
         ApplicationStatus::FORMALITY_EXAM,
         ApplicationStatus::FORMALITY_PASSED,
@@ -63,14 +62,10 @@ class WithdrawalService extends BaseRequestService
             ]);
         }
 
-        // Cannot withdraw DECLINED, WITHDRAWN, or TERMINATED applications
-        if (in_array($application->status, [
-            ApplicationStatus::DECLINED,
-            ApplicationStatus::WITHDRAWN,
-            ApplicationStatus::TERMINATED,
-        ])) {
+        // Enforce strict pre-grant withdrawable status whitelist
+        if (!in_array($application->status, self::WITHDRAWABLE_STATUSES, true)) {
             throw ValidationException::withMessages([
-                'application' => 'This application cannot be withdrawn.',
+                'application' => 'This application cannot be withdrawn in its current status.',
             ]);
         }
 

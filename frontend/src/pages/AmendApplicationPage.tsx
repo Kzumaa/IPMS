@@ -13,6 +13,7 @@ const AmendApplicationPage: React.FC = () => {
     const [amendmentData, setAmendmentData] = useState<AmendmentData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [submitError, setSubmitError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
@@ -49,6 +50,7 @@ const AmendApplicationPage: React.FC = () => {
 
         try {
             setIsSubmitting(true);
+            setSubmitError(null);
             await applicationService.createEditModeAmendment(parseInt(id, 10), {
                 proposed_data: proposedData,
                 change_summary: changeSummary,
@@ -61,8 +63,12 @@ const AmendApplicationPage: React.FC = () => {
                 state: { message: t('amendment.success', 'Amendment request submitted successfully.') },
             });
         } catch (err: unknown) {
-            const errorResponse = err as { response?: { data?: { error?: string } } };
-            setError(errorResponse.response?.data?.error || t('amendment.errors.submitFailed', 'Failed to submit amendment.'));
+            const errorResponse = err as { response?: { data?: { message?: string; error?: string } } };
+            setSubmitError(
+                errorResponse.response?.data?.message ||
+                errorResponse.response?.data?.error ||
+                t('amendment.errors.submitFailed', 'Failed to submit amendment.')
+            );
             setIsSubmitting(false);
         }
     };
@@ -153,6 +159,23 @@ const AmendApplicationPage: React.FC = () => {
                         {t('amendment.pageDescription', 'Make changes to your application. All changes will be reviewed by staff before being applied.')}
                     </p>
                 </div>
+
+                {submitError && (
+                    <div className="mb-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2 text-sm text-red-700 dark:text-red-300">
+                            <span className="material-symbols-outlined text-base mt-0.5">error</span>
+                            <span>{submitError}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setSubmitError(null)}
+                            className="text-red-500 hover:text-red-700 dark:hover:text-red-300"
+                            aria-label="Dismiss error"
+                        >
+                            <span className="material-symbols-outlined text-base">close</span>
+                        </button>
+                    </div>
+                )}
 
                 {/* Amendment Editor */}
                 <AmendmentEditor

@@ -17,13 +17,18 @@ const DashboardPage: React.FC = () => {
     // Calculate statistics from real data
     const stats = useMemo(() => {
         // In-progress statuses - applications that are actively being processed
-        const inProgressStatuses = [
+        const inProgressStatuses: ApplicationStatus[] = [
             ApplicationStatus.SUBMITTED,
             ApplicationStatus.FORMALITY_EXAM,
             ApplicationStatus.FORMALITY_PASSED,
             ApplicationStatus.PUBLISHED,
+            ApplicationStatus.SUB_EXAM_REQ,
             ApplicationStatus.SUB_EXAM,
-            ApplicationStatus.WAITING_FOR_PAYMENT
+            ApplicationStatus.UNDER_AMENDMENT,
+            ApplicationStatus.WAITING_RESPONSE,
+            ApplicationStatus.COMPLAINING,
+            ApplicationStatus.CHECKING_COMPLAINT,
+            ApplicationStatus.WAITING_FOR_PAYMENT,
         ];
         const inProgressApplications = applications.filter(app => inProgressStatuses.includes(app.status as ApplicationStatus));
 
@@ -34,10 +39,13 @@ const DashboardPage: React.FC = () => {
         let unpaidCount = 0;
 
         applications.forEach(app => {
-            if (app.fee_quotes) {
+            if (app.fee_quotes && app.status !== ApplicationStatus.DRAFT) {
                 app.fee_quotes.forEach(quote => {
-                    if (quote.status === 'FINAL' || quote.status === 'DRAFT') {
-                        totalUnpaidAmount += quote.total_amount;
+                    if (
+                        ['DRAFT', 'PENDING', 'FINAL'].includes(quote.status) &&
+                        Number(quote.total_amount) > 0
+                    ) {
+                        totalUnpaidAmount += Number(quote.total_amount) || 0;
                         unpaidCount++;
                     }
                 });

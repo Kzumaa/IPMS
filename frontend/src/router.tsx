@@ -55,7 +55,7 @@ const router = createBrowserRouter([
     ],
   },
   {
-    element: <ProtectedRoute />,
+    element: <ProtectedRoute allowedRole="staff" />,
     children: [
       {
         path: "/staff",
@@ -99,6 +99,11 @@ const router = createBrowserRouter([
           },
         ],
       },
+    ],
+  },
+  {
+    element: <ProtectedRoute allowedRole="applicant" />,
+    children: [
       {
         path: "/app",
         element: <DashboardLayout />,

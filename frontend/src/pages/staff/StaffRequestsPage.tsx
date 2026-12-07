@@ -12,31 +12,26 @@ const RequestStatusOptions = ['SUBMITTED', 'EXAMINING', 'APPROVED', 'REFUSED', '
 export default function StaffRequestsPage() {
     const { t } = useTranslation();
     const dispatch = useAppDispatch();
-    const { requests, requestsLoading, requestsError, requestsPage, requestsTotalPages, requestsTotal } = useAppSelector(
+    const { requests, requestsLoading, requestsError, requestsTotalPages, requestsTotal } = useAppSelector(
         (state) => state.staff
     );
 
     const [typeFilter, setTypeFilter] = useState<string>('');
     const [statusFilter, setStatusFilter] = useState<string>('');
+    const [page, setPage] = useState<number>(1);
 
     useEffect(() => {
         const params = {
             type: typeFilter || undefined,
             status: statusFilter || undefined,
-            page: requestsPage,
+            page,
             per_page: 15,
         };
         dispatch(fetchRequests(params));
-    }, [dispatch, typeFilter, statusFilter, requestsPage]);
+    }, [dispatch, typeFilter, statusFilter, page]);
 
-    const handlePageChange = (page: number) => {
-        const params = {
-            type: typeFilter || undefined,
-            status: statusFilter || undefined,
-            page: page,
-            per_page: 15,
-        };
-        dispatch(fetchRequests(params));
+    const handlePageChange = (newPage: number) => {
+        setPage(newPage);
     };
 
     const handleStartExamination = async (requestId: number) => {
@@ -44,7 +39,7 @@ export default function StaffRequestsPage() {
         const params = {
             type: typeFilter || undefined,
             status: statusFilter || undefined,
-            page: requestsPage,
+            page,
             per_page: 15,
         };
         dispatch(fetchRequests(params));
@@ -73,7 +68,10 @@ export default function StaffRequestsPage() {
                     <select
                         className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={typeFilter}
-                        onChange={(e) => setTypeFilter(e.target.value)}
+                        onChange={(e) => {
+                            setTypeFilter(e.target.value);
+                            setPage(1);
+                        }}
                     >
                         <option value="">{t('staff.requests.allTypes')}</option>
                         {RequestTypeOptions.map((type) => (
@@ -87,7 +85,10 @@ export default function StaffRequestsPage() {
                     <select
                         className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
+                        onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                        }}
                     >
                         <option value="">{t('staff.requests.allStatuses')}</option>
                         {RequestStatusOptions.map((status) => (
@@ -102,6 +103,7 @@ export default function StaffRequestsPage() {
                         onClick={() => {
                             setTypeFilter('');
                             setStatusFilter('');
+                            setPage(1);
                         }}
                         className="px-4 py-2 text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50"
                     >
@@ -215,18 +217,18 @@ export default function StaffRequestsPage() {
                             </div>
                             <div className="flex gap-2">
                                 <button
-                                    onClick={() => handlePageChange(requestsPage - 1)}
-                                    disabled={requestsPage === 1}
+                                    onClick={() => handlePageChange(page - 1)}
+                                    disabled={page === 1}
                                     className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                                 >
                                     {t('staff.applications.previous')}
                                 </button>
                                 <span className="px-4 py-2 text-sm text-gray-600">
-                                    {t('staff.applications.page', { current: requestsPage, total: requestsTotalPages })}
+                                    {t('staff.applications.page', { current: page, total: requestsTotalPages })}
                                 </span>
                                 <button
-                                    onClick={() => handlePageChange(requestsPage + 1)}
-                                    disabled={requestsPage === requestsTotalPages}
+                                    onClick={() => handlePageChange(page + 1)}
+                                    disabled={page === requestsTotalPages}
                                     className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                                 >
                                     {t('staff.applications.next')}

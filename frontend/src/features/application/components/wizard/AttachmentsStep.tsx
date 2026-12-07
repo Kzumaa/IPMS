@@ -1,10 +1,8 @@
-import React, { useCallback, useState, useMemo, useEffect } from 'react';
+import React, { useCallback, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AttachmentType, AppType, getDocTypesForAppType } from '../../types/enums';
 import type { ApplicationAttachment, ApplicationMetric } from '../../types/applicationTypes';
 import ConfirmDialog from '../../../../components/ConfirmDialog';
-import { useAppDispatch } from '../../../../store/hooks';
-import { saveMetrics } from '../../store/applicationSlice';
 
 interface RequiredDocument {
     type: AttachmentType;
@@ -21,10 +19,20 @@ interface AttachmentsStepProps {
     // Contextual info for conditional validation
     isPct?: boolean;
     hasPriorityClaim?: boolean;
-    // Metrics
+    // Metrics (controlled by parent wizard)
     appType: AppType;
     applicationId?: number;
-    existingMetrics?: ApplicationMetric;
+    metrics: Partial<ApplicationMetric>;
+    onMetricChange: (field: keyof ApplicationMetric, value: number | boolean | null | undefined) => void;
+    onSaveMetrics: () => Promise<void>;
+    onAnalyzePdfs: () => Promise<void>;
+    metricsSaved: boolean;
+    savingMetrics: boolean;
+    analyzingPdfs: boolean;
+    metricsError?: string | null;
+    analyzeWarning?: string | null;
+    stepValidationErrors?: string[];
+    userClassificationCount?: number;
 }
 
 const formatFileSize = (bytes: number): string => {
@@ -40,73 +48,38 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
     onUpload,
     onDelete,
     isLoading = false,
-    // isPct is available for future use when PCT-specific docs are needed
-    isPct: _isPct = false,
     hasPriorityClaim = false,
     appType,
     applicationId,
-    existingMetrics,
+    metrics,
+    onMetricChange,
+    onSaveMetrics,
+    onAnalyzePdfs,
+    metricsSaved,
+    savingMetrics,
+    analyzingPdfs,
+    metricsError,
+    analyzeWarning,
+    stepValidationErrors = [],
+    userClassificationCount = 0,
 }) => {
     const { t } = useTranslation();
-    const dispatch = useAppDispatch();
     // Set initial selected type based on app type
     const initialType = appType === AppType.INDUSTRIAL_DESIGN ? AttachmentType.ID_DESCRIPTION : AttachmentType.DESCRIPTION;
     const [selectedType, setSelectedType] = useState<AttachmentType>(initialType);
     const [description, setDescription] = useState('');
     const [dragActive, setDragActive] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; attachmentId: number | null }>({
         isOpen: false,
         attachmentId: null,
     });
 
-    // Metrics state
-    const [metrics, setMetrics] = useState<Partial<ApplicationMetric>>({
-        description_pages: undefined,
-        abstract_pages: undefined,
-        claims_independent: undefined,
-        claims_total: undefined,
-        drawings_images: undefined,
-        ipc_groups: undefined,
-        id_variants: undefined,
-        id_images_per_variant: undefined,
-        has_priority: hasPriorityClaim,
-        priority_count: hasPriorityClaim ? 1 : undefined,
-        is_user_classified: false,
-    });
-    const [metricsSaved, setMetricsSaved] = useState(false);
-    const [savingMetrics, setSavingMetrics] = useState(false);
-
-    // Populate metrics from existingMetrics
-    useEffect(() => {
-        if (existingMetrics) {
-            setMetrics(existingMetrics);
-            setMetricsSaved(true);
-        }
-    }, [existingMetrics]);
-
-    // Update has_priority when priority claim changes
-    useEffect(() => {
-        setMetrics(prev => ({
-            ...prev,
-            has_priority: hasPriorityClaim,
-            priority_count: hasPriorityClaim ? (prev.priority_count || 1) : undefined,
-        }));
-    }, [hasPriorityClaim]);
-
-    // Auto-suggest metrics based on attachments when they change
-    useEffect(() => {
-        // Count drawing attachments
-        const drawingsCount = attachments.filter(att => att.attachment_type === AttachmentType.DRAWINGS).length;
-
-        setMetrics(prev => ({
-            ...prev,
-            // Suggest drawings count based on uploaded files
-            drawings_images: drawingsCount > 0 ? (prev.drawings_images || drawingsCount) : prev.drawings_images,
-            // Note: description_pages, claims counts need manual entry or backend analysis
-            // The backend should analyze uploaded PDFs and provide page counts
-        }));
-    }, [attachments]);
+    const hasPdfAttachments = useMemo(
+        () => attachments.some((att) => att.mime_type === 'application/pdf'),
+        [attachments]
+    );
 
     // Get attachment type options filtered by app type
     const attachmentTypeOptions = useMemo(() => {
@@ -193,8 +166,9 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
     };
 
     const handleUpload = async (file: File) => {
+        setUploadError(null);
         if (file.size > 10 * 1024 * 1024) {
-            alert(t('validation.fileSize', { max: '10MB' }));
+            setUploadError(t('validation.fileSize', { max: '10MB' }));
             return;
         }
 
@@ -202,8 +176,9 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
         try {
             await onUpload(file, selectedType, description || undefined);
             setDescription('');
-        } catch (error) {
-            console.error('Upload failed:', error);
+        } catch (error: unknown) {
+            const err = error as { message?: string };
+            setUploadError(err.message || t('application.steps.attachments.uploadFailed', 'Upload failed.'));
         } finally {
             setUploading(false);
         }
@@ -224,33 +199,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
         setDeleteConfirm({ isOpen: false, attachmentId: null });
     };
 
-    const handleSaveMetrics = async () => {
-        if (!applicationId) return;
-
-        console.log('[AttachmentsStep] Saving metrics:', metrics);
-        setSavingMetrics(true);
-        try {
-            const result = await dispatch(saveMetrics({
-                applicationId,
-                data: metrics,
-            })).unwrap();
-
-            console.log('[AttachmentsStep] Metrics saved successfully:', result);
-            setMetricsSaved(true);
-        } catch (error) {
-            console.error('[AttachmentsStep] Failed to save metrics:', error);
-        } finally {
-            setSavingMetrics(false);
-        }
-    };
-
     const handleMetricChange = (field: keyof ApplicationMetric, value: number | boolean | null | undefined) => {
-        setMetrics(prev => ({
-            ...prev,
-            [field]: value,
-        }));
-        setMetricsSaved(false);
-
+        onMetricChange(field, value);
     };
 
     const groupedAttachments = attachments.reduce((acc, attachment) => {
@@ -264,6 +214,25 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
 
     return (
         <div className="space-y-6">
+            {/* Step Validation Errors */}
+            {stepValidationErrors.length > 0 && (
+                <div className="p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+                    <div className="flex items-start gap-2">
+                        <span className="material-symbols-outlined text-red-600 dark:text-red-400 !text-xl">error</span>
+                        <div>
+                            <h4 className="text-sm font-semibold text-red-800 dark:text-red-200">
+                                {t('application.steps.attachments.validationTitle', 'Please complete all required documents and metrics before continuing:')}
+                            </h4>
+                            <ul className="mt-1 text-sm text-red-700 dark:text-red-300 list-disc list-inside space-y-0.5">
+                                {stepValidationErrors.map((err, idx) => (
+                                    <li key={idx}>{err}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Upload Section */}
             <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
@@ -334,6 +303,13 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                         {t('application.steps.attachments.dropzoneFormats')}
                     </p>
                 </div>
+
+                {uploadError && (
+                    <p className="mt-3 text-sm text-red-600 dark:text-red-400 flex items-center gap-1">
+                        <span className="material-symbols-outlined !text-base">error</span>
+                        {uploadError}
+                    </p>
+                )}
             </div>
 
             {/* Metrics Section */}
@@ -379,8 +355,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                 <input
                                     type="number"
                                     min="1"
-                                    value={metrics.description_pages || ''}
-                                    onChange={(e) => handleMetricChange('description_pages', e.target.value ? parseInt(e.target.value) : null)}
+                                    value={metrics.description_pages ?? ''}
+                                    onChange={(e) => handleMetricChange('description_pages', e.target.value ? parseInt(e.target.value, 10) : null)}
                                     placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
@@ -396,8 +372,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                 <input
                                     type="number"
                                     min="1"
-                                    value={metrics.abstract_pages || ''}
-                                    onChange={(e) => handleMetricChange('abstract_pages', e.target.value ? parseInt(e.target.value) : null)}
+                                    value={metrics.abstract_pages ?? ''}
+                                    onChange={(e) => handleMetricChange('abstract_pages', e.target.value ? parseInt(e.target.value, 10) : null)}
                                     placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
@@ -414,8 +390,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                     <input
                                         type="number"
                                         min="1"
-                                        value={metrics.claims_independent || ''}
-                                        onChange={(e) => handleMetricChange('claims_independent', e.target.value ? parseInt(e.target.value) : null)}
+                                        value={metrics.claims_independent ?? ''}
+                                        onChange={(e) => handleMetricChange('claims_independent', e.target.value ? parseInt(e.target.value, 10) : null)}
                                         placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
@@ -428,8 +404,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                     <input
                                         type="number"
                                         min="1"
-                                        value={metrics.claims_total || ''}
-                                        onChange={(e) => handleMetricChange('claims_total', e.target.value ? parseInt(e.target.value) : null)}
+                                        value={metrics.claims_total ?? ''}
+                                        onChange={(e) => handleMetricChange('claims_total', e.target.value ? parseInt(e.target.value, 10) : null)}
                                         placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
@@ -446,41 +422,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                 <input
                                     type="number"
                                     min="0"
-                                    value={metrics.drawings_images || ''}
-                                    onChange={(e) => handleMetricChange('drawings_images', e.target.value ? parseInt(e.target.value) : null)}
-                                    placeholder={t('application.steps.attachments.metricsPlaceholder')}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                                />
-                            </div>
-                        )}
-
-                        {/* IPC Classification - show if DESCRIPTION or CLAIMS uploaded */}
-                        {(uploadedTypes.has(AttachmentType.DESCRIPTION) || uploadedTypes.has(AttachmentType.CLAIMS)) && (
-                            <div className="md:col-span-2">
-                                <label className="flex items-center space-x-2">
-                                    <input
-                                        type="checkbox"
-                                        checked={metrics.is_user_classified || false}
-                                        onChange={(e) => handleMetricChange('is_user_classified', e.target.checked)}
-                                        className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                    <span className="text-sm text-slate-700 dark:text-slate-300">
-                                        {t('application.steps.attachments.fields.userClassified')}
-                                    </span>
-                                </label>
-                            </div>
-                        )}
-
-                        {metrics.is_user_classified && (
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                                    {t('application.steps.attachments.fields.ipcGroups')}
-                                </label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={metrics.ipc_groups || ''}
-                                    onChange={(e) => handleMetricChange('ipc_groups', e.target.value ? parseInt(e.target.value) : null)}
+                                    value={metrics.drawings_images ?? ''}
+                                    onChange={(e) => handleMetricChange('drawings_images', e.target.value !== '' ? parseInt(e.target.value, 10) : null)}
                                     placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                 />
@@ -502,8 +445,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                     <input
                                         type="number"
                                         min="1"
-                                        value={metrics.id_variants || ''}
-                                        onChange={(e) => handleMetricChange('id_variants', e.target.value ? parseInt(e.target.value) : null)}
+                                        value={metrics.id_variants ?? ''}
+                                        onChange={(e) => handleMetricChange('id_variants', e.target.value ? parseInt(e.target.value, 10) : null)}
                                         placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
@@ -516,8 +459,8 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                                     <input
                                         type="number"
                                         min="1"
-                                        value={metrics.id_images_per_variant || ''}
-                                        onChange={(e) => handleMetricChange('id_images_per_variant', e.target.value ? parseInt(e.target.value) : null)}
+                                        value={metrics.id_images_per_variant ?? ''}
+                                        onChange={(e) => handleMetricChange('id_images_per_variant', e.target.value ? parseInt(e.target.value, 10) : null)}
                                         placeholder={t('application.steps.attachments.metricsPlaceholder')}
                                         className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
@@ -527,29 +470,81 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
                     </div>
                 )}
 
-                {/* Save Metrics Button */}
-                <div className="mt-4 flex items-center justify-between">
+                {/* Read-only Classification Status synced from Step 1 */}
+                <div className="mt-4 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 text-sm">
+                    <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                        <span className="material-symbols-outlined !text-base text-indigo-500">category</span>
+                        {userClassificationCount > 0 ? (
+                            <span>
+                                {t('application.steps.attachments.selfClassifiedInfo', 'Self-classified in Step 1 ({{count}} class) — 100,000 VND classification fee waived.', {
+                                    count: userClassificationCount,
+                                })}
+                            </span>
+                        ) : (
+                            <span>
+                                {t('application.steps.attachments.notClassifiedInfo', 'Not classified in Step 1 — IP Vietnam will assign classification (+100,000 VND classification fee).')}
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                {/* Analyze Warning / Metrics Error */}
+                {analyzeWarning && (
+                    <div className="mt-3 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-800 dark:text-amber-300">
+                        {analyzeWarning}
+                    </div>
+                )}
+                {metricsError && (
+                    <div className="mt-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
+                        {metricsError}
+                    </div>
+                )}
+
+                {/* Save / Analyze Metrics Buttons */}
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                         * {t('common.required')}
                     </p>
-                    <button
-                        type="button"
-                        onClick={handleSaveMetrics}
-                        disabled={savingMetrics || !applicationId}
-                        className="flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                    >
-                        {savingMetrics ? (
-                            <>
-                                <span className="material-symbols-outlined animate-spin mr-2 !text-base">refresh</span>
-                                {t('common.saving')}
-                            </>
-                        ) : (
-                            <>
-                                <span className="material-symbols-outlined mr-2 !text-base">save</span>
-                                {t('application.steps.attachments.saveMetrics')}
-                            </>
+                    <div className="flex items-center gap-2">
+                        {hasPdfAttachments && (
+                            <button
+                                type="button"
+                                onClick={onAnalyzePdfs}
+                                disabled={analyzingPdfs || savingMetrics || !applicationId}
+                                className="flex items-center px-3 py-2 rounded-lg text-sm font-medium text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            >
+                                {analyzingPdfs ? (
+                                    <>
+                                        <span className="material-symbols-outlined animate-spin mr-1.5 !text-base">refresh</span>
+                                        {t('application.steps.attachments.analyzingPdfs', 'Analyzing...')}
+                                    </>
+                                ) : (
+                                    <>
+                                        <span className="material-symbols-outlined mr-1.5 !text-base">auto_awesome</span>
+                                        {t('application.steps.attachments.analyzePdfs', 'Auto-Analyze PDFs')}
+                                    </>
+                                )}
+                            </button>
                         )}
-                    </button>
+                        <button
+                            type="button"
+                            onClick={onSaveMetrics}
+                            disabled={savingMetrics || analyzingPdfs || !applicationId}
+                            className="flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        >
+                            {savingMetrics ? (
+                                <>
+                                    <span className="material-symbols-outlined animate-spin mr-2 !text-base">refresh</span>
+                                    {t('common.saving')}
+                                </>
+                            ) : (
+                                <>
+                                    <span className="material-symbols-outlined mr-2 !text-base">save</span>
+                                    {t('application.steps.attachments.saveMetrics')}
+                                </>
+                            )}
+                        </button>
+                    </div>
                 </div>
             </div>
 

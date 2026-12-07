@@ -4,7 +4,11 @@ import { useAppSelector, useAppDispatch } from '../store/hooks';
 import { fetchMe } from '../features/auth/authSlice';
 
 // Protected Route Wrapper
-export const ProtectedRoute = () => {
+interface ProtectedRouteProps {
+    allowedRole?: 'applicant' | 'staff';
+}
+
+export const ProtectedRoute = ({ allowedRole }: ProtectedRouteProps) => {
     const dispatch = useAppDispatch();
     const { isAuthenticated, user, isLoading } = useAppSelector((state) => state.auth);
 
@@ -26,7 +30,20 @@ export const ProtectedRoute = () => {
         );
     }
 
-    return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
+    if (!isAuthenticated) {
+        return <Navigate to={allowedRole === 'staff' ? '/staff-login' : '/login'} replace />;
+    }
+
+    if (allowedRole && user && user.role !== allowedRole) {
+        return (
+            <Navigate
+                to={user.role === 'staff' ? '/staff/dashboard' : '/app/dashboard'}
+                replace
+            />
+        );
+    }
+
+    return <Outlet />;
 };
 
 // Public Route Wrapper (redirects to appropriate dashboard if already logged in)

@@ -102,8 +102,22 @@ abstract class BaseRequestService
     public function approveRequest(ApplicationRequest $request, int $staffId, ?string $notes = null): ApplicationRequest
     {
         return DB::transaction(function () use ($request, $staffId, $notes) {
+            $lockedRequest = ApplicationRequest::with('feeQuote')->lockForUpdate()->findOrFail($request->id);
+
+            if ($lockedRequest->status !== RequestStatus::EXAMINING) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only requests currently under examination (EXAMINING) can be approved.',
+                ]);
+            }
+
+            if ($lockedRequest->feeQuote && (float) $lockedRequest->feeQuote->total_amount > 0 && $lockedRequest->feeQuote->status !== 'PAID') {
+                throw ValidationException::withMessages([
+                    'payment' => 'Request fee must be paid before approval.',
+                ]);
+            }
+
             // Update request status
-            $updatedRequest = $this->requestRepository->update($request, [
+            $updatedRequest = $this->requestRepository->update($lockedRequest, [
                 'status' => RequestStatus::APPROVED,
                 'processed_date' => now()->toDateString(),
                 'processed_by' => $staffId,
@@ -130,12 +144,34 @@ abstract class BaseRequestService
      */
     public function refuseRequest(ApplicationRequest $request, int $staffId, ?string $notes = null): ApplicationRequest
     {
-        return $this->requestRepository->update($request, [
-            'status' => RequestStatus::REFUSED,
-            'processed_date' => now()->toDateString(),
-            'processed_by' => $staffId,
-            'processing_notes' => $notes,
-        ]);
+        return DB::transaction(function () use ($request, $staffId, $notes) {
+            $lockedRequest = ApplicationRequest::lockForUpdate()->findOrFail($request->id);
+
+            if ($lockedRequest->status !== RequestStatus::EXAMINING) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only requests currently under examination (EXAMINING) can be refused.',
+                ]);
+            }
+
+            $updatedRequest = $this->requestRepository->update($lockedRequest, [
+                'status' => RequestStatus::REFUSED,
+                'processed_date' => now()->toDateString(),
+                'processed_by' => $staffId,
+                'processing_notes' => $notes,
+            ]);
+
+            $this->applyRefusalChanges($updatedRequest);
+
+            return $updatedRequest;
+        });
+    }
+
+    /**
+     * Apply changes when request is refused. Override in child classes.
+     */
+    protected function applyRefusalChanges(ApplicationRequest $request): void
+    {
+        // Default: no action. Child classes override this.
     }
 
     /**
@@ -177,14 +213,15 @@ abstract class BaseRequestService
         $nextVersion = FeeQuote::where('application_id', $application->id)->max('version') + 1;
 
         return DB::transaction(function () use ($request, $application, $feeCatalog, $nextVersion, $lawVersion) {
-            // Create fee quote
+            // Create fee quote (zero-fee requests are automatically marked PAID)
+            $quoteStatus = ((float) $feeCatalog->unit_price <= 0) ? 'PAID' : 'PENDING';
             $feeQuote = FeeQuote::create([
                 'application_id' => $application->id,
                 'request_id' => $request->id,
                 'version' => $nextVersion,
                 'currency' => 'VND',
                 'total_amount' => $feeCatalog->unit_price,
-                'status' => 'PENDING',
+                'status' => $quoteStatus,
                 'law_version' => $lawVersion,
             ]);
 

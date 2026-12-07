@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AttachmentType, AppType } from '../../types/enums';
 import type { Application, ApplicationAttachment, ApplicationParty } from '../../types/applicationTypes';
@@ -24,32 +24,41 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
     const dispatch = useAppDispatch();
     const { feeQuotes } = useAppSelector(state => state.application);
     const [isCalculatingFees, setIsCalculatingFees] = useState(false);
+    const [feeError, setFeeError] = useState<string | null>(null);
+    const autoCalculatedRef = useRef(false);
 
     const applicants = parties.filter(p => p.party_type === 'APPLICANT');
     const inventors = parties.filter(p => p.party_type === 'INVENTOR');
 
-    // Check if metrics exist
-    const hasMetrics = !!application?.metrics;
-    const latestFeeQuote = feeQuotes && feeQuotes.length > 0 ? feeQuotes[0] : null;
     const isIndustrialDesign = application?.app_type === AppType.INDUSTRIAL_DESIGN;
+    const m = application?.metrics;
+    const hasMetrics = !!m && (
+        isIndustrialDesign
+            ? (m.id_variants ?? 0) >= 1 && (m.id_images_per_variant ?? 0) >= 1
+            : (m.description_pages ?? 0) >= 1 &&
+              (m.abstract_pages ?? 0) >= 1 &&
+              (m.claims_independent ?? 0) >= 1 &&
+              (m.claims_total ?? 0) >= 1 &&
+              (m.claims_independent ?? 0) <= (m.claims_total ?? 0)
+    );
+    const latestFeeQuote = feeQuotes?.find(q => q.status !== 'SUPERSEDED') || null;
 
-    console.log('[ReviewStep] application.metrics:', application?.metrics);
-    console.log('[ReviewStep] hasMetrics:', hasMetrics);
-
-    const handleCalculateFees = async () => {
+    const handleCalculateFees = useCallback(async () => {
         if (!application?.id) return;
 
+        setFeeError(null);
         setIsCalculatingFees(true);
         try {
             await dispatch(calculateFees(application.id)).unwrap();
             // Fetch updated fee quotes
             await dispatch(fetchFeeQuotes(application.id));
-        } catch (error) {
-            console.error('Fee calculation failed:', error);
+        } catch (error: unknown) {
+            const msg = typeof error === 'string' ? error : (error as { message?: string })?.message || 'Fee calculation failed';
+            setFeeError(msg);
         } finally {
             setIsCalculatingFees(false);
         }
-    };
+    }, [application?.id, dispatch]);
 
     // Check which required document types are uploaded
     const uploadedTypes = useMemo(() => {
@@ -74,26 +83,43 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
     const hasSntcInfo = !!(application?.sntc_info &&
         (application.sntc_info.agency_name || application.sntc_info.project_name || application.sntc_info.project_code));
 
-    const validationIssues: string[] = [];
+    const preFeeValidationIssues: string[] = [];
 
-    if (!application?.title) validationIssues.push(t('application.steps.review.validation.missingTitle'));
-    if (!application?.app_type) validationIssues.push(t('application.steps.review.validation.missingType'));
+    if (!application?.title) preFeeValidationIssues.push(t('application.steps.review.validation.missingTitle'));
+    if (!application?.app_type) preFeeValidationIssues.push(t('application.steps.review.validation.missingType'));
 
     // Document validation based on application type
     if (isIndustrialDesign) {
         // Industrial Design requires ID_DESCRIPTION and ID_PHOTOS_SET
-        if (!hasIdDescription) validationIssues.push(t('application.steps.review.validation.missingIdDescription'));
-        if (!hasIdPhotosSet) validationIssues.push(t('application.steps.review.validation.missingIdPhotos'));
+        if (!hasIdDescription) preFeeValidationIssues.push(t('application.steps.review.validation.missingIdDescription'));
+        if (!hasIdPhotosSet) preFeeValidationIssues.push(t('application.steps.review.validation.missingIdPhotos'));
     } else {
         // Patent/Utility requires DESCRIPTION, CLAIMS, ABSTRACT
-        if (!hasSpecification) validationIssues.push(t('application.steps.review.validation.missingSpecification'));
-        if (!hasClaims) validationIssues.push(t('application.steps.review.validation.missingClaims'));
-        if (!hasAbstract) validationIssues.push(t('application.steps.review.validation.missingAbstract'));
+        if (!hasSpecification) preFeeValidationIssues.push(t('application.steps.review.validation.missingSpecification'));
+        if (!hasClaims) preFeeValidationIssues.push(t('application.steps.review.validation.missingClaims'));
+        if (!hasAbstract) preFeeValidationIssues.push(t('application.steps.review.validation.missingAbstract'));
     }
 
-    if (applicants.length === 0) validationIssues.push(t('application.steps.review.validation.missingApplicant'));
-    if (hasPriorityClaim && !hasPriorityDocument) validationIssues.push(t('application.steps.review.validation.missingPriorityDoc'));
-    if (!hasMetrics) validationIssues.push(t('application.steps.review.validation.missingMetrics'));
+    if (applicants.length === 0) preFeeValidationIssues.push(t('application.steps.review.validation.missingApplicant'));
+    if (inventors.length === 0) preFeeValidationIssues.push(t('application.steps.review.validation.minInventor'));
+    if (hasPriorityClaim && !hasPriorityDocument) preFeeValidationIssues.push(t('application.steps.review.validation.missingPriorityDoc'));
+    if (!hasMetrics) preFeeValidationIssues.push(t('application.steps.review.validation.missingMetrics'));
+
+    const canCalculateFees = preFeeValidationIssues.length === 0 && !!application?.id;
+
+    // Auto-calculate fee preview when entering Step 4 with valid data and no active quote
+    useEffect(() => {
+        if (!latestFeeQuote) {
+            if (canCalculateFees && !isCalculatingFees && !autoCalculatedRef.current) {
+                autoCalculatedRef.current = true;
+                handleCalculateFees();
+            }
+        } else {
+            autoCalculatedRef.current = false;
+        }
+    }, [canCalculateFees, latestFeeQuote, isCalculatingFees, handleCalculateFees]);
+
+    const validationIssues: string[] = [...preFeeValidationIssues];
     if (!latestFeeQuote) validationIssues.push(t('application.steps.review.validation.missingFees'));
 
     const isReadyToSubmit = validationIssues.length === 0;
@@ -451,13 +477,13 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                                                 {line.label}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-center">
-                                                {line.units}
+                                                {Number(line.units).toLocaleString('vi-VN')}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-right">
-                                                {line.unit_price.toLocaleString()} {latestFeeQuote.currency}
+                                                {Number(line.unit_price).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                             </td>
                                             <td className="px-3 py-2 text-slate-900 dark:text-white text-right">
-                                                {line.amount.toLocaleString()} {latestFeeQuote.currency}
+                                                {Number(line.amount).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                             </td>
                                         </tr>
                                     ))}
@@ -468,7 +494,7 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                                             {t('application.steps.review.totalFee')}
                                         </td>
                                         <td className="px-3 py-3 text-right font-bold text-slate-900 dark:text-white">
-                                            {latestFeeQuote.total_amount.toLocaleString()} {latestFeeQuote.currency}
+                                            {Number(latestFeeQuote.total_amount).toLocaleString('vi-VN')} {latestFeeQuote.currency}
                                         </td>
                                     </tr>
                                 </tfoot>
@@ -481,11 +507,17 @@ const ReviewStep: React.FC<ReviewStepProps> = ({
                     </p>
                 )}
 
+                {feeError && (
+                    <div className="mt-3 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-300">
+                        {feeError}
+                    </div>
+                )}
+
                 <div className="mt-4 flex justify-end">
                     <button
                         type="button"
                         onClick={handleCalculateFees}
-                        disabled={!hasMetrics || isCalculatingFees || !application?.id}
+                        disabled={!canCalculateFees || isCalculatingFees}
                         className="flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
                         {isCalculatingFees ? (

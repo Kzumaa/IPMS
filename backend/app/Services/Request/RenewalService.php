@@ -82,6 +82,18 @@ class RenewalService extends BaseRequestService
             ]);
         }
 
+        // Check if within 6-month renewal window before expiration (when expiry_date is present)
+        if ($application->expiry_date) {
+            $now = now()->startOfDay();
+            $expiry = $application->expiry_date->copy()->startOfDay();
+            $windowStart = $expiry->copy()->subMonths(6);
+            if ($now->lt($windowStart) || $now->gt($expiry)) {
+                throw ValidationException::withMessages([
+                    'application' => 'Renewal requests can only be submitted within 6 months prior to the expiration date.',
+                ]);
+            }
+        }
+
         // Check if there's already a pending renewal request
         $pendingRenewal = $application->requests()
             ->where('type', RequestType::RENEWAL)
@@ -219,7 +231,10 @@ class RenewalService extends BaseRequestService
      */
     public function approveRenewalAfterPayment(ApplicationRequest $request): void
     {
-        if ($request->type !== RequestType::RENEWAL) {
+        if (
+            $request->type !== RequestType::RENEWAL ||
+            !in_array($request->status, [RequestStatus::SUBMITTED, RequestStatus::EXAMINING], true)
+        ) {
             return;
         }
 
@@ -245,8 +260,12 @@ class RenewalService extends BaseRequestService
         $application = $request->application;
 
         if ($renewal) {
-            // Update the application expiry date directly
+            // Update both application and protection title expiry dates
             $application->update([
+                'expiry_date' => $renewal->new_expiration_date,
+            ]);
+
+            $application->protectionTitle?->update([
                 'expiry_date' => $renewal->new_expiration_date,
             ]);
         }

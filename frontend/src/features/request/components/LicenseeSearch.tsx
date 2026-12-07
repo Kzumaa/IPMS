@@ -43,6 +43,8 @@ const LicenseeSearch: React.FC<LicenseeSearchProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const excludedKey = excludedUserIds.join(',');
+
   // Search users when search term changes
   useEffect(() => {
     if (debounceRef.current) {
@@ -55,6 +57,8 @@ const LicenseeSearch: React.FC<LicenseeSearchProps> = ({
       return;
     }
 
+    const excludedIds = excludedKey ? excludedKey.split(',').map(Number) : [];
+
     debounceRef.current = setTimeout(async () => {
       try {
         setLoading(true);
@@ -63,9 +67,9 @@ const LicenseeSearch: React.FC<LicenseeSearchProps> = ({
         let filteredResults = response.data;
 
         // Exclude the specified users (e.g., licensor and already selected licensees)
-        if (excludedUserIds.length > 0) {
+        if (excludedIds.length > 0) {
           filteredResults = filteredResults.filter(
-            (user) => !excludedUserIds.includes(user.id)
+            (user) => !excludedIds.includes(user.id)
           );
         }
 
@@ -85,7 +89,7 @@ const LicenseeSearch: React.FC<LicenseeSearchProps> = ({
         clearTimeout(debounceRef.current);
       }
     };
-  }, [searchTerm, excludedUserIds, t]);
+  }, [searchTerm, excludedKey, t]);
 
   const handleSelect = (user: UserSearchResult) => {
     onAdd(user);

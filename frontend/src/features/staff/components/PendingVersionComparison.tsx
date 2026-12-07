@@ -6,6 +6,52 @@ import type {
   FieldChange,
 } from "../../application/types/applicationTypes";
 
+interface PartyDiffItem {
+  snapshot_name?: string;
+  name?: string;
+  role?: string;
+  party_type?: string;
+  snapshot_email?: string;
+  email?: string;
+  snapshot_address?: string;
+  address?: string;
+  phone?: string;
+  id_number?: string;
+  id_type?: string;
+  nationality_text?: string;
+  nationality?: string;
+  country_code?: string;
+  [key: string]: unknown;
+}
+
+interface PartyModifiedItem {
+  old: PartyDiffItem;
+  new: PartyDiffItem;
+}
+
+interface AttachmentDiffFile {
+  original_filename?: string;
+  filename?: string;
+  file_name?: string;
+  doc_type?: string;
+}
+
+interface AttachmentReplacement {
+  doc_type: string;
+  old_count: number;
+  new_count: number;
+  old_files?: AttachmentDiffFile[];
+  new_files?: AttachmentDiffFile[];
+}
+
+interface PriorityClaimDiffItem {
+  kind?: string | null;
+  country_code?: string;
+  number?: string;
+  app_no?: string;
+  filing_date?: string;
+}
+
 interface PendingVersionComparisonProps {
   applicationId: number;
 }
@@ -28,7 +74,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
           applicationId
         );
         setPendingVersion(response.data);
-      } catch (err) {
+      } catch {
         setError("Failed to load pending version");
       } finally {
         setLoading(false);
@@ -62,6 +108,30 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
         "application.fields.applicantIsInventor",
         "Applicant is Inventor"
       ),
+      publication_early_requested: t(
+        "application.fields.publicationEarlyRequested",
+        "Early Publication Requested"
+      ),
+      pub_delay_months: t(
+        "application.fields.pubDelayMonths",
+        "Publication Delay (Months)"
+      ),
+      is_pct: t("application.fields.isPct", "PCT Application"),
+      pct_number: t("application.fields.pctNumber", "PCT Number"),
+      pct_filing_date: t("application.fields.pctFilingDate", "PCT Filing Date"),
+      pct_publication_date: t(
+        "application.fields.pctPublicationDate",
+        "PCT Publication Date"
+      ),
+      is_state_budget_task: t(
+        "application.fields.isStateBudgetTask",
+        "State Budget Task"
+      ),
+      ipc_classes: t("application.fields.ipcClasses", "IPC Classification"),
+      locarno_classes: t(
+        "application.fields.locarnoClasses",
+        "Locarno Classification"
+      ),
       parties: t("application.fields.parties", "Parties"),
       attachments: t("application.fields.attachments", "Documents"),
       priority_claims: t(
@@ -84,6 +154,10 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
 
     if (fieldPath === "attachments") {
       return renderAttachmentChanges(change);
+    }
+
+    if (fieldPath === "priority_claims") {
+      return renderPriorityClaimChanges(change);
     }
 
     // Simple value changes
@@ -111,20 +185,20 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
 
   const renderPartyChanges = (change: FieldChange) => {
     const partyChanges = change as {
-      added?: unknown[];
-      removed?: unknown[];
-      modified?: unknown[];
+      added?: PartyDiffItem[];
+      removed?: PartyDiffItem[];
+      modified?: PartyModifiedItem[];
     };
 
-    const getPartyDisplayName = (party: any): string => {
+    const getPartyDisplayName = (party: PartyDiffItem): string => {
       return party.snapshot_name || party.name || "Unknown";
     };
 
-    const getPartyRole = (party: any): string => {
+    const getPartyRole = (party: PartyDiffItem): string => {
       return party.role || party.party_type || "Unknown Role";
     };
 
-    const renderPartyDetails = (party: any, includeRole: boolean = true) => {
+    const renderPartyDetails = (party: PartyDiffItem, includeRole: boolean = true) => {
       const name = getPartyDisplayName(party);
       const email = party.snapshot_email || party.email;
       const address = party.snapshot_address || party.address;
@@ -148,7 +222,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
       );
     };
 
-    const renderPartyFieldChange = (oldParty: any, newParty: any) => {
+    const renderPartyFieldChange = (oldParty: PartyDiffItem, newParty: PartyDiffItem) => {
       const fields = [
         { key: ['snapshot_name', 'name'], label: 'Name' },
         { key: ['snapshot_email', 'email'], label: 'Email' },
@@ -164,12 +238,16 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
 
       fields.forEach(({ key, label }) => {
         const keys = Array.isArray(key) ? key : [key];
-        let oldValue = null;
-        let newValue = null;
+        let oldValue: string | null = null;
+        let newValue: string | null = null;
 
         for (const k of keys) {
-          if (oldValue === null && oldParty[k] !== undefined) oldValue = oldParty[k];
-          if (newValue === null && newParty[k] !== undefined) newValue = newParty[k];
+          if (oldValue === null && oldParty[k] !== undefined && oldParty[k] !== null) {
+            oldValue = String(oldParty[k]);
+          }
+          if (newValue === null && newParty[k] !== undefined && newParty[k] !== null) {
+            newValue = String(newParty[k]);
+          }
         }
 
         if (oldValue !== newValue) {
@@ -192,7 +270,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
               {t("amendment.changes.partiesAdded", "Added Parties")} ({partyChanges.added.length})
             </p>
             <div className="space-y-3">
-              {partyChanges.added.map((party: any, idx: number) => (
+              {partyChanges.added.map((party: PartyDiffItem, idx: number) => (
                 <div key={idx} className="border-l-2 border-green-400 pl-3">
                   {renderPartyDetails(party)}
                 </div>
@@ -207,7 +285,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
               {t("amendment.changes.partiesRemoved", "Removed Parties")} ({partyChanges.removed.length})
             </p>
             <div className="space-y-3">
-              {partyChanges.removed.map((party: any, idx: number) => (
+              {partyChanges.removed.map((party: PartyDiffItem, idx: number) => (
                 <div key={idx} className="border-l-2 border-red-400 pl-3 line-through opacity-70">
                   {renderPartyDetails(party)}
                 </div>
@@ -222,7 +300,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
               {t("amendment.changes.partiesModified", "Modified Parties")} ({partyChanges.modified.length})
             </p>
             <div className="space-y-4">
-              {partyChanges.modified.map((mod: any, idx: number) => {
+              {partyChanges.modified.map((mod: PartyModifiedItem, idx: number) => {
                 const changes = renderPartyFieldChange(mod.old, mod.new);
                 return (
                   <div key={idx} className="border-l-2 border-amber-400 dark:border-amber-600 pl-3">
@@ -231,18 +309,18 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                     </div>
                     {changes.length > 0 ? (
                       <div className="space-y-2">
-                        {changes.map((change, changeIdx) => (
+                        {changes.map((item, changeIdx) => (
                           <div key={changeIdx} className="grid grid-cols-2 gap-2 text-xs">
                             <div>
-                              <div className="text-slate-500 dark:text-slate-400 mb-0.5">{change.label}</div>
+                              <div className="text-slate-500 dark:text-slate-400 mb-0.5">{item.label}</div>
                               <div className="bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200 px-2 py-1 rounded line-through">
-                                {change.oldValue}
+                                {item.oldValue}
                               </div>
                             </div>
                             <div>
                               <div className="text-slate-500 dark:text-slate-400 mb-0.5">&nbsp;</div>
                               <div className="bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200 px-2 py-1 rounded">
-                                {change.newValue}
+                                {item.newValue}
                               </div>
                             </div>
                           </div>
@@ -265,15 +343,9 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
 
   const renderAttachmentChanges = (change: FieldChange) => {
     const attachmentChanges = change as {
-      added?: any[];
-      removed?: any[];
-      replaced?: Array<{
-        doc_type: string;
-        old_count: number;
-        new_count: number;
-        old_files?: any[];
-        new_files?: any[];
-      }>;
+      added?: AttachmentDiffFile[];
+      removed?: AttachmentDiffFile[];
+      replaced?: AttachmentReplacement[];
     };
 
     const docTypeLabels: Record<string, string> = {
@@ -281,12 +353,31 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
       CLAIMS: t("application.docTypes.claims", "Claims"),
       ABSTRACT: t("application.docTypes.abstract", "Abstract"),
       DRAWINGS: t("application.docTypes.drawings", "Drawings"),
-      PRIORITY_DOCS: t(
+      PRIORITY_DOC: t(
         "application.docTypes.priorityDocs",
         "Priority Documents"
       ),
-      PHOTOS: t("application.docTypes.photos", "Photos/Drawings"),
+      ID_PHOTOS_SET: t("application.docTypes.photos", "Photos/Drawings"),
       ID_DESCRIPTION: t("application.docTypes.idDescription", "ID Description"),
+      ASSIGNMENT_CONTRACT: t(
+        "application.docTypes.assignmentContract",
+        "Assignment Contract"
+      ),
+      LICENSE_CONTRACT: t(
+        "application.docTypes.licenseContract",
+        "License Contract"
+      ),
+      AMENDMENT_DOC: t(
+        "application.docTypes.amendmentDoc",
+        "Amendment Document"
+      ),
+      POA: t("application.docTypes.poa", "Power of Attorney"),
+      FORM: t("application.docTypes.form", "Application Form"),
+      PAYMENT_RECEIPT: t(
+        "application.docTypes.paymentReceipt",
+        "Payment Receipt"
+      ),
+      OTHER: t("application.docTypes.other", "Other"),
     };
 
     return (
@@ -299,7 +390,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
               {attachmentChanges.added.length})
             </p>
             <ul className="space-y-1">
-              {attachmentChanges.added.map((doc: any, idx: number) => (
+              {attachmentChanges.added.map((doc: AttachmentDiffFile, idx: number) => (
                 <li
                   key={idx}
                   className="text-xs text-green-900 dark:text-green-100 ml-2"
@@ -307,9 +398,9 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                   <span className="material-symbols-outlined text-green-500 text-sm align-middle mr-1">
                     add_circle
                   </span>
-                  {doc.filename ||
+                  {doc.original_filename ||
+                    doc.filename ||
                     doc.file_name ||
-                    doc.original_filename ||
                     "Document"}
                   {doc.doc_type &&
                     ` (${docTypeLabels[doc.doc_type] || doc.doc_type})`}
@@ -327,7 +418,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
               {attachmentChanges.removed.length})
             </p>
             <ul className="space-y-1">
-              {attachmentChanges.removed.map((doc: any, idx: number) => (
+              {attachmentChanges.removed.map((doc: AttachmentDiffFile, idx: number) => (
                 <li
                   key={idx}
                   className="text-xs text-red-900 dark:text-red-100 ml-2 line-through"
@@ -335,9 +426,9 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                   <span className="material-symbols-outlined text-red-500 text-sm align-middle mr-1">
                     remove_circle
                   </span>
-                  {doc.filename ||
+                  {doc.original_filename ||
+                    doc.filename ||
                     doc.file_name ||
-                    doc.original_filename ||
                     "Document"}
                   {doc.doc_type &&
                     ` (${docTypeLabels[doc.doc_type] || doc.doc_type})`}
@@ -356,7 +447,7 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                 ({attachmentChanges.replaced.length})
               </p>
               {attachmentChanges.replaced.map(
-                (replacement: any, idx: number) => (
+                (replacement: AttachmentReplacement, idx: number) => (
                   <div
                     key={idx}
                     className="mt-2 border-l-2 border-amber-400 dark:border-amber-600 pl-3"
@@ -375,15 +466,15 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                           </span>
                           <ul className="mt-0.5 space-y-0.5">
                             {replacement.old_files.map(
-                              (file: any, fileIdx: number) => (
+                              (file: AttachmentDiffFile, fileIdx: number) => (
                                 <li
                                   key={fileIdx}
                                   className="text-xs text-red-800 dark:text-red-200 ml-2 line-through"
                                 >
                                   •{" "}
-                                  {file.filename ||
+                                  {file.original_filename ||
+                                    file.filename ||
                                     file.file_name ||
-                                    file.original_filename ||
                                     "Unknown file"}
                                 </li>
                               )
@@ -401,15 +492,15 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                           </span>
                           <ul className="mt-0.5 space-y-0.5">
                             {replacement.new_files.map(
-                              (file: any, fileIdx: number) => (
+                              (file: AttachmentDiffFile, fileIdx: number) => (
                                 <li
                                   key={fileIdx}
                                   className="text-xs text-green-800 dark:text-green-200 ml-2"
                                 >
                                   •{" "}
-                                  {file.filename ||
+                                  {file.original_filename ||
+                                    file.filename ||
                                     file.file_name ||
-                                    file.original_filename ||
                                     "Unknown file"}
                                 </li>
                               )
@@ -426,15 +517,58 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
     );
   };
 
+  const renderPriorityClaimChanges = (change: FieldChange) => {
+    const claimChanges = change as {
+      added?: PriorityClaimDiffItem[];
+      removed?: PriorityClaimDiffItem[];
+    };
+
+    return (
+      <div className="space-y-3">
+        {claimChanges.added && claimChanges.added.length > 0 && (
+          <div className="bg-green-50 dark:bg-green-900/20 p-3 rounded-lg">
+            <p className="text-xs font-semibold text-green-600 dark:text-green-400 mb-2">
+              {t("amendment.changes.claimsAdded", "Added Priority Claims")} ({claimChanges.added.length})
+            </p>
+            <ul className="space-y-1">
+              {claimChanges.added.map((claim, idx) => (
+                <li key={idx} className="text-xs text-green-900 dark:text-green-100 ml-2">
+                  • {claim.country_code} {claim.number || claim.app_no} ({claim.filing_date || "-"})
+                  {claim.kind ? ` [${claim.kind}]` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {claimChanges.removed && claimChanges.removed.length > 0 && (
+          <div className="bg-red-50 dark:bg-red-900/20 p-3 rounded-lg">
+            <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-2">
+              {t("amendment.changes.claimsRemoved", "Removed Priority Claims")} ({claimChanges.removed.length})
+            </p>
+            <ul className="space-y-1">
+              {claimChanges.removed.map((claim, idx) => (
+                <li key={idx} className="text-xs text-red-900 dark:text-red-100 ml-2 line-through">
+                  • {claim.country_code} {claim.number || claim.app_no} ({claim.filing_date || "-"})
+                  {claim.kind ? ` [${claim.kind}]` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderMetricsChanges = (change: FieldChange) => {
-    const oldMetrics = change.old as Record<string, number> | null;
-    const newMetrics = change.new as Record<string, number> | null;
+    const oldMetrics = change.old as Record<string, unknown> | null;
+    const newMetrics = change.new as Record<string, unknown> | null;
 
     const metricLabels: Record<string, string> = {
       description_pages: t(
         "application.metrics.descriptionPages",
         "Description Pages"
       ),
+      abstract_pages: t("application.metrics.abstractPages", "Abstract Pages"),
       claims_total: t("application.metrics.claimsTotal", "Total Claims"),
       claims_independent: t(
         "application.metrics.independentClaims",
@@ -442,6 +576,21 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
       ),
       drawings_images: t("application.metrics.drawings", "Drawings"),
       id_variants: t("application.metrics.variants", "Design Variants"),
+      id_images_per_variant: t(
+        "application.metrics.imagesPerVariant",
+        "Images per Variant"
+      ),
+      has_priority: t("application.metrics.hasPriority", "Has Priority Claim"),
+      priority_count: t("application.metrics.priorityCount", "Priority Claims"),
+      ipc_groups: t("application.metrics.ipcGroups", "IPC Groups"),
+      locarno_classes: t(
+        "application.metrics.locarnoClasses",
+        "Locarno Classes"
+      ),
+      is_user_classified: t(
+        "application.metrics.isUserClassified",
+        "Applicant Classified"
+      ),
     };
 
     const allKeys = new Set([
@@ -467,8 +616,8 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
             {Array.from(allKeys).map((key) => {
-              const oldVal = oldMetrics?.[key] ?? "-";
-              const newVal = newMetrics?.[key] ?? "-";
+              const oldVal = oldMetrics?.[key];
+              const newVal = newMetrics?.[key];
               const changed = oldVal !== newVal;
 
               return (
@@ -480,10 +629,10 @@ const PendingVersionComparison: React.FC<PendingVersionComparisonProps> = ({
                     {metricLabels[key] || key}
                   </td>
                   <td className="px-4 py-2 text-sm text-red-600 dark:text-red-400">
-                    {oldVal}
+                    {formatValue(oldVal)}
                   </td>
                   <td className="px-4 py-2 text-sm text-green-600 dark:text-green-400">
-                    {newVal}
+                    {formatValue(newVal)}
                   </td>
                 </tr>
               );

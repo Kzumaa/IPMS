@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('files', function (Blueprint $table) {
             $table->bigIncrements('id');
             $table->string('storage', 10); // storage_type
-            $table->string('bucket', 255);
+            $table->string('bucket', 255)->nullable();
             $table->string('object_key', 1000);
             $table->string('url', 1000)->nullable();
             $table->string('filename', 500);
@@ -49,7 +49,7 @@ return new class extends Migration
         });
         if (DB::getDriverName() !== 'sqlite') {
             DB::statement("ALTER TABLE form_answers ADD CONSTRAINT chk_form_answers_form CHECK (form IN ('M01_SC_GP','M07_KDCN'))");
-            DB::statement("ALTER TABLE files ADD CONSTRAINT chk_files_storage CHECK (storage IN ('S3','R2'))");
+            DB::statement("ALTER TABLE files ADD CONSTRAINT chk_files_storage CHECK (storage IN ('S3','R2','LOCAL'))");
         }
 
 
@@ -78,7 +78,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('application_attachments');
-        Schema::dropIfExists('files');
         Schema::dropIfExists('form_answers');
+        Schema::dropIfExists('files');
     }
 };

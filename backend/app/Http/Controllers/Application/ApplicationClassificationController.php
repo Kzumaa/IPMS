@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
+use App\Enums\AppType;
 use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\IpcClass;
@@ -62,6 +64,12 @@ class ApplicationClassificationController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify classifications directly.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'title_type' => 'required|in:IPC,LOCARNO,NICE',
@@ -128,23 +136,30 @@ class ApplicationClassificationController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
-        // Try to find in IPC first, then Locarno
-        $ipc = IpcClass::where('application_id', $applicationId)
-            ->where('id', $titleId)
-            ->first();
-
-        if ($ipc) {
-            $ipc->delete();
-            return response()->json(['message' => 'IPC classification deleted successfully'], 200);
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify classifications directly.',
+            ], 400);
         }
 
-        $locarno = LocarnoClass::where('application_id', $applicationId)
-            ->where('id', $titleId)
-            ->first();
+        if ($application->app_type === AppType::INDUSTRIAL_DESIGN) {
+            $locarno = LocarnoClass::where('application_id', $applicationId)
+                ->where('id', $titleId)
+                ->first();
 
-        if ($locarno) {
-            $locarno->delete();
-            return response()->json(['message' => 'Locarno classification deleted successfully'], 200);
+            if ($locarno) {
+                $locarno->delete();
+                return response()->json(['message' => 'Locarno classification deleted successfully'], 200);
+            }
+        } else {
+            $ipc = IpcClass::where('application_id', $applicationId)
+                ->where('id', $titleId)
+                ->first();
+
+            if ($ipc) {
+                $ipc->delete();
+                return response()->json(['message' => 'IPC classification deleted successfully'], 200);
+            }
         }
 
         return response()->json(['message' => 'Classification not found'], 404);

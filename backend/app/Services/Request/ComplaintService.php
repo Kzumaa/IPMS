@@ -6,6 +6,7 @@ namespace App\Services\Request;
 
 use App\Enums\ApplicationStatus;
 use App\Enums\ComplaintResolution;
+use App\Enums\RequestStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
@@ -95,14 +96,24 @@ class ComplaintService extends BaseRequestService
         int $userId,
         string $grounds
     ): ApplicationRequest {
-        // Get the latest decline decision to determine deadline
-        $latestDecision = $application->decisionRecords()
+        // Calculate deadline from latest refusal/rejection record across decision and exam stages
+        $latestDecisionDate = $application->decisionRecords()
             ->where('type', 'REFUSE')
             ->latest('decision_date')
-            ->first();
+            ->first()?->decision_date;
+        $latestSubstantiveDate = $application->substantiveExamRecords()
+            ->where('result', 'REJECTED')
+            ->latest('exam_date')
+            ->first()?->exam_date;
+        $latestFormalityDate = $application->formalityExamRecords()
+            ->where('result', 'FAIL')
+            ->latest('exam_date')
+            ->first()?->exam_date;
 
-        // Calculate deadline (90 days from decision or now if no decision record)
-        $decisionDate = $latestDecision?->decision_date ?? now();
+        $dates = array_filter([$latestDecisionDate, $latestSubstantiveDate, $latestFormalityDate]);
+        $decisionDate = !empty($dates)
+            ? collect($dates)->map(fn ($d) => Carbon::parse($d))->sortDesc()->first()
+            : now();
         $deadline = Carbon::parse($decisionDate)->addDays(self::COMPLAINT_DEADLINE_DAYS);
 
         // Validate deadline
@@ -125,12 +136,53 @@ class ComplaintService extends BaseRequestService
                 'complaint_number' => $complaintNumber,
             ]);
 
-            // Update application status to COMPLAINING
-            $application->update(['status' => ApplicationStatus::COMPLAINING]);
-
             $this->generateFeeQuote($request);
 
-            return $request->load(['complaint', 'feeQuote', 'feeQuote.lines']);
+            return $request->load(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments']);
+        });
+    }
+
+    /**
+     * Submit a draft complaint and transition application to COMPLAINING.
+     */
+    public function submitRequest(ApplicationRequest $request): ApplicationRequest
+    {
+        $complaint = $request->complaint;
+        if ($complaint && $complaint->deadline && now()->gt(Carbon::parse($complaint->deadline))) {
+            throw ValidationException::withMessages([
+                'deadline' => 'Complaint deadline has passed. Complaints must be filed within 90 days of the decision.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($request) {
+            $submitted = parent::submitRequest($request);
+            $submitted->application->update(['status' => ApplicationStatus::COMPLAINING]);
+            return $submitted->fresh(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments']);
+        });
+    }
+
+    /**
+     * Delete a draft complaint request.
+     */
+    public function deleteComplaint(ApplicationRequest $request): bool
+    {
+        if (!$request->canEdit()) {
+            throw ValidationException::withMessages([
+                'request' => 'Only draft complaint requests can be deleted.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($request) {
+            $request->attachments()->delete();
+
+            if ($request->feeQuote) {
+                $request->feeQuote->lines()->delete();
+                $request->feeQuote->delete();
+            }
+
+            $request->complaint()->delete();
+
+            return $request->delete();
         });
     }
 
@@ -195,7 +247,7 @@ class ComplaintService extends BaseRequestService
      */
     private function getPreviousExamStage(Application $application): ApplicationStatus
     {
-        // Check the latest exam records to determine which stage declined the application
+        // Check the latest exam and decision records to determine which stage declined the application
         $latestFormalityExam = $application->formalityExamRecords()
             ->where('result', 'FAIL')
             ->latest('exam_date')
@@ -206,13 +258,21 @@ class ComplaintService extends BaseRequestService
             ->latest('exam_date')
             ->first();
 
-        // If substantive exam rejected more recently, revert to PUBLISHED
-        if ($latestSubstantiveExam && (!$latestFormalityExam ||
-            $latestSubstantiveExam->exam_date > $latestFormalityExam->exam_date)) {
+        $latestRefuseDecision = $application->decisionRecords()
+            ->where('type', 'REFUSE')
+            ->latest('decision_date')
+            ->first();
+
+        $substantiveTs = $latestSubstantiveExam?->exam_date?->getTimestamp() ?? 0;
+        $decisionTs = $latestRefuseDecision?->decision_date?->getTimestamp() ?? 0;
+        $formalityTs = $latestFormalityExam?->exam_date?->getTimestamp() ?? 0;
+
+        // If substantive rejection or refusal decision occurred on or after formality failure, revert to PUBLISHED
+        if (($substantiveTs > 0 || $decisionTs > 0) && max($substantiveTs, $decisionTs) >= $formalityTs) {
             return ApplicationStatus::PUBLISHED;
         }
 
-        // Otherwise revert to FORMALITY_EXAM
-        return ApplicationStatus::FORMALITY_PASSED;
+        // Revert formality-failed applications to FORMALITY_EXAM so PASS assigns app_no & deadlines
+        return ApplicationStatus::FORMALITY_EXAM;
     }
 }

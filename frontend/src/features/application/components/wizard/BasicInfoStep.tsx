@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useFormContext, useFieldArray } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { FormInput, FormSelect, FormCheckbox } from "../forms";
@@ -98,13 +98,51 @@ const BasicInfoStep: React.FC = () => {
     name: "priority_claims",
   });
 
+  // Clear stale priority claims when unchecked
+  useEffect(() => {
+    if (!hasPriorityClaim && priorityClaims.length > 0) {
+      setValue("priority_claims", []);
+      setValue("priority_type", undefined);
+    }
+  }, [hasPriorityClaim, priorityClaims.length, setValue]);
+
+  const priorityClaimsError =
+    (errors.priority_claims as { message?: string; root?: { message?: string } } | undefined)?.message ||
+    (errors.priority_claims as { root?: { message?: string } } | undefined)?.root?.message;
+
   const isIndustrialDesign = appType === AppType.INDUSTRIAL_DESIGN;
   const isPatentOrUtility =
     appType === AppType.PATENT || appType === AppType.UTILITY;
 
-  // Get app type options - only show PATENT and INDUSTRIAL_DESIGN (UTILITY merged with PATENT)
+  // Clear exclusive fields when switching app_type in wizard
+  const prevAppTypeRef = useRef<AppType | undefined>(appType);
+  useEffect(() => {
+    const prevType = prevAppTypeRef.current;
+    prevAppTypeRef.current = appType;
+    if (!prevType || !appType || prevType === appType) return;
+
+    if (appType === AppType.INDUSTRIAL_DESIGN) {
+      setValue("is_pct", false);
+      setValue("pct_number", "");
+      setValue("pct_filing_date", "");
+      setValue("pct_publication_date", "");
+      setValue("is_state_budget_task", false);
+      setValue("managing_agency_name", "");
+      setValue("task_name", "");
+      setValue("task_code", "");
+      setValue("ipc_classification", "");
+    } else if (prevType === AppType.INDUSTRIAL_DESIGN) {
+      setValue("locarno_classification", "");
+      setValue("field_of_use", "");
+    }
+  }, [appType, setValue]);
+
   const appTypeOptions = [
     { value: AppType.PATENT, label: t("application.appTypes.PATENT") },
+    {
+      value: AppType.UTILITY,
+      label: t("application.appTypes.UTILITY", "Utility Solution"),
+    },
     {
       value: AppType.INDUSTRIAL_DESIGN,
       label: t("application.appTypes.INDUSTRIAL_DESIGN"),
@@ -467,7 +505,14 @@ const BasicInfoStep: React.FC = () => {
                       type="radio"
                       value={option.value}
                       checked={priorityType === option.value}
-                      onChange={() => setValue("priority_type", option.value)}
+                      onChange={() => {
+                        setValue("priority_type", option.value);
+                        priorityClaims.forEach((_, idx) => {
+                          setValue(`priority_claims.${idx}.kind`, option.value, {
+                            shouldDirty: true,
+                          });
+                        });
+                      }}
                       className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
                     />
                     <span className="ml-2 text-sm text-slate-700 dark:text-slate-300">
@@ -477,6 +522,12 @@ const BasicInfoStep: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {priorityClaimsError && (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                {priorityClaimsError}
+              </p>
+            )}
 
             {/* Priority Claims Table */}
             <div className="overflow-x-auto">
@@ -498,49 +549,67 @@ const BasicInfoStep: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="bg-white dark:bg-slate-800 divide-y divide-slate-200 dark:divide-slate-700">
-                  {priorityClaims.map((field, index) => (
-                    <tr key={field.id}>
-                      <td className="px-4 py-3">
-                        <input
-                          type="text"
-                          {...register(`priority_claims.${index}.number`)}
-                          placeholder={t(
-                            "application.steps.priority.numberPlaceholder",
+                  {priorityClaims.map((field, index) => {
+                    const rowErrors = errors.priority_claims?.[index];
+                    return (
+                      <tr key={field.id}>
+                        <td className="px-4 py-3 align-top">
+                          <input
+                            type="text"
+                            {...register(`priority_claims.${index}.number`)}
+                            placeholder={t(
+                              "application.steps.priority.numberPlaceholder",
+                            )}
+                            className={`w-full px-3 py-2 border rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white ${
+                              rowErrors?.number ? "border-red-500" : "border-slate-300 dark:border-slate-600"
+                            }`}
+                          />
+                          {rowErrors?.number && (
+                            <p className="mt-1 text-xs text-red-600">{rowErrors.number.message}</p>
                           )}
-                          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="date"
-                          {...register(`priority_claims.${index}.filing_date`)}
-                          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
-                        />
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="text"
-                          {...register(`priority_claims.${index}.country_code`)}
-                          placeholder={t(
-                            "application.steps.priority.countryPlaceholder",
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <input
+                            type="date"
+                            {...register(`priority_claims.${index}.filing_date`)}
+                            className={`w-full px-3 py-2 border rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white ${
+                              rowErrors?.filing_date ? "border-red-500" : "border-slate-300 dark:border-slate-600"
+                            }`}
+                          />
+                          {rowErrors?.filing_date && (
+                            <p className="mt-1 text-xs text-red-600">{rowErrors.filing_date.message}</p>
                           )}
-                          maxLength={2}
-                          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white uppercase"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => removePriorityClaim(index)}
-                          className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
-                        >
-                          <span className="material-symbols-outlined text-xl">
-                            delete
-                          </span>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="px-4 py-3 align-top">
+                          <input
+                            type="text"
+                            {...register(`priority_claims.${index}.country_code`)}
+                            placeholder={t(
+                              "application.steps.priority.countryPlaceholder",
+                            )}
+                            maxLength={2}
+                            className={`w-full px-3 py-2 border rounded-md text-sm focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white uppercase ${
+                              rowErrors?.country_code ? "border-red-500" : "border-slate-300 dark:border-slate-600"
+                            }`}
+                          />
+                          {rowErrors?.country_code && (
+                            <p className="mt-1 text-xs text-red-600">{rowErrors.country_code.message}</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right align-top">
+                          <button
+                            type="button"
+                            onClick={() => removePriorityClaim(index)}
+                            className="text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+                          >
+                            <span className="material-symbols-outlined text-xl">
+                              delete
+                            </span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {priorityClaims.length === 0 && (
                     <tr>
                       <td

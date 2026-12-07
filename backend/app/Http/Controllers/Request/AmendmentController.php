@@ -87,7 +87,7 @@ class AmendmentController extends Controller
 
         $request = $this->amendmentService->findWithDetails($requestId);
 
-        if (!$request || $request->application_id !== $applicationId) {
+        if (!$request || $request->application_id !== $applicationId || $request->type !== RequestType::AMENDMENT) {
             abort(404, 'Amendment request not found.');
         }
 
@@ -108,6 +108,7 @@ class AmendmentController extends Controller
         $this->authorize('update', $application);
 
         $amendmentRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::AMENDMENT)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -142,6 +143,7 @@ class AmendmentController extends Controller
         $this->authorize('update', $application);
 
         $amendmentRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::AMENDMENT)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -161,6 +163,7 @@ class AmendmentController extends Controller
         $this->authorize('update', $application);
 
         $amendmentRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::AMENDMENT)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -224,8 +227,8 @@ class AmendmentController extends Controller
         $validated = $request->validate([
             'change_summary' => 'required|string|max:5000',
             'attachments' => 'nullable|array',
-            'attachments.*.file' => 'nullable|file|max:10240',
-            'attachments.*.doc_type' => 'nullable|string',
+            'attachments.*.file' => 'nullable|file|max:10240|mimes:pdf,jpg,jpeg,png,webp,doc,docx,tif,tiff',
+            'attachments.*.doc_type' => 'nullable|string|in:FORM,DESCRIPTION,CLAIMS,ABSTRACT,DRAWINGS,ID_DESCRIPTION,ID_PHOTOS_SET,PRIORITY_DOC,POA,PAYMENT_RECEIPT,TRANSLATION,OTHER,ASSIGNMENT_CONTRACT,LICENSE_CONTRACT,AMENDMENT_DOC,APPEAL_EVIDENCE',
         ]);
 
         // Validate proposed_data manually since it might be parsed from JSON
@@ -233,6 +236,18 @@ class AmendmentController extends Controller
             return response()->json([
                 'error' => 'Invalid proposed_data format.',
             ], 422);
+        }
+
+        if (isset($proposedData['parties']) && is_array($proposedData['parties'])) {
+            $allowedRoles = ['APPLICANT', 'INVENTOR', 'REPRESENTATIVE', 'LICENSEE'];
+            foreach ($proposedData['parties'] as $party) {
+                $role = $party['role'] ?? $party['party_type'] ?? 'APPLICANT';
+                if (!in_array($role, $allowedRoles, true)) {
+                    return response()->json([
+                        'error' => "Invalid party role: {$role}.",
+                    ], 422);
+                }
+            }
         }
 
         // Get uploaded files with their doc_types

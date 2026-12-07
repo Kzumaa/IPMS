@@ -34,9 +34,11 @@ export interface StaffRequest {
     type: string;
     status: string;
     request_date: string;
-    processed_at: string | null;
+    processed_at?: string | null;
+    processed_date?: string | null;
     processed_by: number | null;
-    notes: string | null;
+    notes?: string | null;
+    processing_notes?: string | null;
     application?: {
         id: number;
         filing_number: string | null;
@@ -50,7 +52,7 @@ export interface StaffRequest {
         email: string;
     };
     amendment?: {
-        section: string;
+        section: string | string[];
         change_summary: string;
         field_name?: string;
         old_value?: string;
@@ -91,6 +93,15 @@ export interface StaffRequest {
     termination?: {
         reason?: string;
     };
+    renewal?: {
+        renewal_years: number;
+        current_expiration_date: string;
+        new_expiration_date: string;
+    };
+    withdrawal?: {
+        reason?: string;
+        effective_date?: string;
+    };
 }
 
 export interface ComplaintResolutionRequest {
@@ -99,17 +110,22 @@ export interface ComplaintResolutionRequest {
 }
 
 export interface ClassificationSummary {
-    application_id: number;
+    application_id?: number;
+    app_type?: string;
+    is_user_classified?: boolean;
+    total_classes?: number;
     ipc_classes: IpcClassInfo[];
     locarno_classes: LocarnoClassInfo[];
-    can_assign: boolean;
-    status: string;
+    can_assign?: boolean;
+    status?: string;
 }
 
 export interface IpcClassInfo {
     id?: number;
-    section: string;
-    class_code: string;
+    ipc_code?: string;
+    version?: string | null;
+    section?: string;
+    class_code?: string;
     subclass?: string | null;
     group?: string | null;
     subgroup?: string | null;
@@ -132,8 +148,8 @@ export interface LocarnoClassInfo {
 export interface ClassificationAssignRequest {
     ipc_classes?: Array<{
         ipc_code: string;
-        section: string;
-        class_code: string;
+        section?: string;
+        class_code?: string;
         subclass?: string;
         group?: string;
         subgroup?: string;
@@ -169,6 +185,8 @@ const staffService = {
 
     async getMyApplications(params?: {
         status?: string;
+        app_type?: string;
+        search?: string;
         page?: number;
         per_page?: number;
     }): Promise<PaginatedResponse<Application>> {
@@ -182,17 +200,17 @@ const staffService = {
         return response.data;
     },
 
-    async completeFormalityExamination(applicationId: number, data: ExaminationResult): Promise<ApiResponse<any>> {
+    async completeFormalityExamination(applicationId: number, data: ExaminationResult): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/examination/complete`, data);
         return response.data;
     },
 
-    async completeSubstantiveExamination(applicationId: number, data: SubstantiveExaminationResult): Promise<ApiResponse<any>> {
+    async completeSubstantiveExamination(applicationId: number, data: SubstantiveExaminationResult): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/substantive-examination/complete`, data);
         return response.data;
     },
 
-    async issueDecision(applicationId: number, data: DecisionRequest): Promise<ApiResponse<any>> {
+    async issueDecision(applicationId: number, data: DecisionRequest): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/decision`, data);
         return response.data;
     },
@@ -239,7 +257,7 @@ const staffService = {
         return response.data;
     },
 
-    async assignClassification(applicationId: number, data: ClassificationAssignRequest): Promise<ApiResponse<any>> {
+    async assignClassification(applicationId: number, data: ClassificationAssignRequest): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`${BASE_URL}/applications/${applicationId}/assign-classification`, data);
         return response.data;
     },

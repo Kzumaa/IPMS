@@ -78,10 +78,11 @@ class ClassificationService
                 ]);
             }
 
-            // Update metrics
+            // Preserve applicant self-classification credit if already classified by applicant
+            $wasUserClassified = (bool) ($application->metrics?->is_user_classified ?? false);
             $this->applicationService->updateMetrics($application, [
                 'ipc_groups' => count($classes),
-                'is_user_classified' => false, // Staff classified, not user
+                'is_user_classified' => $wasUserClassified,
             ]);
 
             return $application->refresh();
@@ -126,10 +127,11 @@ class ClassificationService
                 ]);
             }
 
-            // Update metrics
+            // Preserve applicant self-classification credit if already classified by applicant
+            $wasUserClassified = (bool) ($application->metrics?->is_user_classified ?? false);
             $this->applicationService->updateMetrics($application, [
                 'ipc_groups' => count($classes), // Used for Locarno count too
-                'is_user_classified' => false, // Staff classified, not user
+                'is_user_classified' => $wasUserClassified,
             ]);
 
             return $application->refresh();
@@ -145,8 +147,9 @@ class ClassificationService
      */
     public function recalculateFeesAfterClassification(Application $application): ?\App\Models\FeeQuote
     {
-        // Get the current unpaid fee quote
+        // Get the current unpaid application-level fee quote
         $currentQuote = $application->feeQuotes()
+            ->whereNull('request_id')
             ->whereIn('status', ['DRAFT', 'FINAL', 'PENDING'])
             ->latest('generated_at')
             ->first();
@@ -155,13 +158,13 @@ class ClassificationService
             return null;
         }
 
-        // If the quote is already PAID, we can't recalculate
-        if ($currentQuote->status === 'PAID') {
-            return $currentQuote;
-        }
-
-        // Generate a new fee quote which will consider the current classification status
-        return $this->quoteGenerator->generate($application, $currentQuote->law_version ?? 'TT263-2016');
+        // Generate a new finalized fee quote (automatically supersedes prior unpaid quotes)
+        return $this->quoteGenerator->generate(
+            $application->fresh(['metrics']),
+            $currentQuote->law_version ?? 'TT263-2016',
+            $currentQuote->currency ?? 'VND',
+            'PENDING'
+        );
     }
 
     /**

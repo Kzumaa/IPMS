@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
+import { useAppSelector } from '@/store/hooks';
 import { assignmentSchema, type AssignmentFormData } from '../../schemas/requestSchemas';
 import { TransferTypeValues, TransferTypeLabels } from '../../types/enums';
+import LicenseeSearch from '../LicenseeSearch';
+import type { UserSearchResult } from '@/features/application/types/applicationTypes';
 
 interface AssignmentFormProps {
   defaultValues?: Partial<AssignmentFormData>;
@@ -19,20 +22,44 @@ const AssignmentForm: React.FC<AssignmentFormProps> = ({
   loading = false,
 }) => {
   const { t } = useTranslation();
+  const { user } = useAppSelector((state) => state.auth);
+  const currentUserId = user?.id ?? 0;
+  const [selectedAssignee, setSelectedAssignee] = useState<UserSearchResult | null>(null);
+
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<AssignmentFormData>({
     resolver: zodResolver(assignmentSchema),
     defaultValues: {
-      assignor_user_id: defaultValues?.assignor_user_id || 0,
+      assignor_user_id: defaultValues?.assignor_user_id || currentUserId,
       assignee_user_id: defaultValues?.assignee_user_id || 0,
       transfer_type: defaultValues?.transfer_type || 'CONTRACT',
       contract_number: defaultValues?.contract_number || '',
       contract_date: defaultValues?.contract_date || '',
     },
   });
+
+  useEffect(() => {
+    if (!defaultValues?.assignor_user_id && currentUserId) {
+      setValue('assignor_user_id', currentUserId, { shouldValidate: true });
+    }
+  }, [currentUserId, defaultValues?.assignor_user_id, setValue]);
+
+  const assignorId = watch('assignor_user_id') || currentUserId;
+
+  const handleSelectAssignee = (assignee: UserSearchResult) => {
+    setSelectedAssignee(assignee);
+    setValue('assignee_user_id', assignee.id, { shouldValidate: true });
+  };
+
+  const handleClearAssignee = () => {
+    setSelectedAssignee(null);
+    setValue('assignee_user_id', 0, { shouldValidate: true });
+  };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -62,47 +89,85 @@ const AssignmentForm: React.FC<AssignmentFormProps> = ({
         )}
       </div>
 
-      {/* Assignor User ID */}
+      {/* Assignor (Auto-populated from logged-in owner) */}
       <div>
-        <label
-          htmlFor="assignor_user_id"
-          className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
-        >
+        <input type="hidden" {...register('assignor_user_id', { valueAsNumber: true })} />
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
           {t('request.assignment.assignor')} <span className="text-red-500">*</span>
         </label>
-        <input
-          type="number"
-          id="assignor_user_id"
-          {...register('assignor_user_id', { valueAsNumber: true })}
-          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-            bg-white dark:bg-slate-700 text-slate-900 dark:text-white
-            focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          placeholder={t('request.assignment.assignorPlaceholder')}
-        />
+        {user ? (
+          <div className="bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-lg p-3 flex items-center gap-3">
+            <div className="w-8 h-8 bg-indigo-100 dark:bg-indigo-800 rounded-full flex items-center justify-center flex-shrink-0">
+              <span className="material-symbols-outlined text-indigo-600 dark:text-indigo-400 !text-base">
+                person
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                {user.full_name}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                {user.email}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <input
+            type="number"
+            {...register('assignor_user_id', { valueAsNumber: true })}
+            className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
+              bg-white dark:bg-slate-700 text-slate-900 dark:text-white
+              focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+            placeholder={t('request.assignment.assignorPlaceholder')}
+          />
+        )}
         {errors.assignor_user_id && (
           <p className="mt-1 text-sm text-red-600">{errors.assignor_user_id.message}</p>
         )}
       </div>
 
-      {/* Assignee User ID */}
+      {/* Assignee (Email search via LicenseeSearch) */}
       <div>
-        <label
-          htmlFor="assignee_user_id"
-          className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1"
-        >
-          {t('request.assignment.assignee')} <span className="text-red-500">*</span>
-        </label>
-        <input
-          type="number"
-          id="assignee_user_id"
-          {...register('assignee_user_id', { valueAsNumber: true })}
-          className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg
-            bg-white dark:bg-slate-700 text-slate-900 dark:text-white
-            focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          placeholder={t('request.assignment.assigneePlaceholder')}
-        />
-        {errors.assignee_user_id && (
-          <p className="mt-1 text-sm text-red-600">{errors.assignee_user_id.message}</p>
+        <input type="hidden" {...register('assignee_user_id', { valueAsNumber: true })} />
+        {selectedAssignee ? (
+          <div>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+              {t('request.assignment.assignee')} <span className="text-red-500">*</span>
+            </label>
+            <div className="bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-8 h-8 bg-green-100 dark:bg-green-900/40 rounded-full flex items-center justify-center flex-shrink-0">
+                  <span className="material-symbols-outlined text-green-600 dark:text-green-400 !text-base">
+                    person_check
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {selectedAssignee.full_name}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {selectedAssignee.email}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearAssignee}
+                className="text-xs text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 font-medium"
+              >
+                {t('common.change', 'Change')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <LicenseeSearch
+            label={t('request.assignment.assignee')}
+            required
+            onAdd={handleSelectAssignee}
+            excludedUserIds={assignorId ? [assignorId] : []}
+            placeholder={t('request.assignment.assigneeSearchPlaceholder', 'Search assignee by email...')}
+            error={errors.assignee_user_id?.message}
+          />
         )}
       </div>
 

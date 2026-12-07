@@ -7,6 +7,7 @@ namespace App\Services\Request;
 use App\Enums\ApplicationStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
+use App\Models\ApplicationMetric;
 use App\Models\ApplicationRequest;
 use App\Models\SplitInfo;
 use App\Repositories\Request\ApplicationRequestRepositoryInterface;
@@ -37,10 +38,18 @@ class SplitService extends BaseRequestService
     {
         parent::validateCanCreateRequest($application);
 
-        // Cannot split if already granted or declined
-        if (in_array($application->status, [ApplicationStatus::GRANTED, ApplicationStatus::DECLINED])) {
+        // Cannot split granted or terminal/locked applications
+        if (in_array($application->status, [
+            ApplicationStatus::GRANTED,
+            ApplicationStatus::DECLINED,
+            ApplicationStatus::WITHDRAWN,
+            ApplicationStatus::TERMINATED,
+            ApplicationStatus::UNDER_AMENDMENT,
+            ApplicationStatus::COMPLAINING,
+            ApplicationStatus::CHECKING_COMPLAINT,
+        ], true)) {
             throw ValidationException::withMessages([
-                'application' => 'Cannot split an application that has been granted or declined.',
+                'application' => 'Cannot split an application in its current status.',
             ]);
         }
     }
@@ -79,7 +88,13 @@ class SplitService extends BaseRequestService
             'status' => ApplicationStatus::DRAFT,
             'applicant_is_inventor' => $parent->applicant_is_inventor,
             'publication_early_requested' => $parent->publication_early_requested,
+            'origin_application_id' => $parent->id,
             'created_by' => $request->created_by,
+        ]);
+
+        // Create default metrics
+        ApplicationMetric::create([
+            'application_id' => $child->id,
         ]);
 
         // Create split_info record
@@ -98,13 +113,17 @@ class SplitService extends BaseRequestService
                 'snapshot_name' => $party->snapshot_name,
                 'snapshot_address' => $party->snapshot_address,
                 'snapshot_email' => $party->snapshot_email,
+                'phone' => $party->phone,
+                'id_number' => $party->id_number,
+                'id_type' => $party->id_type,
                 'nationality' => $party->nationality,
+                'nationality_text' => $party->nationality_text,
                 'is_primary' => $party->is_primary,
                 'valid_from' => now()->toDateString(),
             ]);
         }
 
-        // Copy priority claims
+        // Copy priority claims and sync metrics
         foreach ($parent->priorityClaims as $claim) {
             $child->priorityClaims()->create([
                 'kind' => $claim->kind,
@@ -114,6 +133,12 @@ class SplitService extends BaseRequestService
                 'agreement_name' => $claim->agreement_name,
             ]);
         }
+
+        $priorityCount = $parent->priorityClaims->count();
+        $child->metrics?->update([
+            'priority_count' => $priorityCount,
+            'has_priority' => $priorityCount > 0,
+        ]);
 
         // Update request with reference to child
         $request->update([

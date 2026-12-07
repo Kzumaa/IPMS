@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Request;
 
+use App\Enums\RequestType;
 use App\Enums\TransferType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationRequestResource;
@@ -73,7 +74,7 @@ class AssignmentController extends Controller
 
         $request = $this->assignmentService->findWithDetails($requestId);
 
-        if (!$request || $request->application_id !== $applicationId) {
+        if (!$request || $request->application_id !== $applicationId || $request->type !== RequestType::ASSIGNMENT) {
             abort(404, 'Assignment request not found.');
         }
 
@@ -88,6 +89,7 @@ class AssignmentController extends Controller
         $this->authorize('update', $application);
 
         $assignmentRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::ASSIGNMENT)
             ->where('id', $requestId)
             ->firstOrFail();
 
@@ -104,6 +106,7 @@ class AssignmentController extends Controller
         $this->authorize('update', $application);
 
         $assignmentRequest = ApplicationRequest::where('application_id', $applicationId)
+            ->where('type', RequestType::ASSIGNMENT)
             ->where('id', $requestId)
             ->firstOrFail();
 

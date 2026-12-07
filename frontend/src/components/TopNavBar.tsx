@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import LanguageSwitcher from "./LanguageSwitcher";
 
 interface TopNavBarProps {
@@ -19,12 +20,12 @@ const TopNavBar: React.FC<TopNavBarProps> = ({ breadcrumb }) => {
               <span className="text-slate-400 dark:text-slate-500">/</span>
             )}
             {item.href ? (
-              <a
-                href={item.href}
+              <Link
+                to={item.href}
                 className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
               >
                 {item.label}
-              </a>
+              </Link>
             ) : (
               <span
                 className={`font-semibold ${

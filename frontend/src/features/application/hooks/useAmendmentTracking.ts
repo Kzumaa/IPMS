@@ -19,13 +19,13 @@ function extractPartyData(p: Record<string, unknown>) {
         id: p.id as number | undefined,
         role: (p.role || p.party_type) as string,
         user_id: p.user_id as number | null | undefined,
-        snapshot_name: (p.snapshot_name || p.name || '') as string,
-        snapshot_email: (p.snapshot_email || p.email || '') as string,
-        snapshot_address: (p.snapshot_address || p.address || '') as string,
+        snapshot_name: (p.snapshot_name ?? p.name ?? '') as string,
+        snapshot_email: ((p.snapshot_email ?? p.email ?? null) as unknown) as string,
+        snapshot_address: ((p.snapshot_address ?? p.address ?? null) as unknown) as string,
         phone: p.phone as string | null | undefined,
         id_number: p.id_number as string | null | undefined,
         id_type: p.id_type as string | null | undefined,
-        nationality: (p.nationality || p.country_code) as string | null | undefined,
+        nationality: (p.nationality ?? p.country_code) as string | null | undefined,
         nationality_text: p.nationality_text as string | null | undefined,
         is_primary: p.is_primary as boolean | undefined,
     };
@@ -46,17 +46,24 @@ function extractMetricsData(m: Record<string, unknown> | null | undefined) {
 
 // Helper to extract priority claim data from snapshot
 function extractPriorityClaimData(pc: Record<string, unknown>) {
+    const claimNumber = String(pc.number ?? pc.app_no ?? '');
     return {
         id: pc.id as number | undefined,
-        country_code: pc.country_code as string,
-        app_no: (pc.app_no || pc.number) as string,
-        filing_date: pc.filing_date as string,
+        kind: (pc.kind as string | undefined) ?? undefined,
+        country_code: (pc.country_code as string) || '',
+        number: claimNumber,
+        app_no: claimNumber,
+        filing_date: (pc.filing_date as string) || '',
+        agreement_name: (pc.agreement_name as string | null | undefined) ?? null,
     };
 }
 
 export function useAmendmentTracking(originalData: ApplicationSnapshot): UseAmendmentTrackingReturn {
     const [proposedData, setProposedData] = useState<ProposedAmendmentData>(() => ({
         title: originalData.title,
+        applicant_is_inventor: Boolean((originalData as unknown as Record<string, unknown>).applicant_is_inventor),
+        publication_early_requested: Boolean((originalData as unknown as Record<string, unknown>).publication_early_requested),
+        pub_delay_months: ((originalData as unknown as Record<string, unknown>).pub_delay_months as number | undefined) ?? undefined,
         parties: originalData.parties?.map(p => extractPartyData(p as unknown as Record<string, unknown>)) || [],
         attachments: originalData.attachments?.map(a => ({
             id: a.id,

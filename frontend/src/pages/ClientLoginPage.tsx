@@ -23,7 +23,7 @@ const ClientLoginPage: React.FC = () => {
 
     useEffect(() => {
         if (isAuthenticated) {
-            navigate('/app/patents');
+            navigate('/app/dashboard');
         }
     }, [isAuthenticated, navigate]);
 

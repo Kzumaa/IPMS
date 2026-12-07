@@ -6,10 +6,10 @@ namespace App\Http\Controllers\Request;
 
 use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
 use App\Services\Request\TerminationService;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,11 +30,11 @@ class TerminationController extends Controller
 
         $terminations = $application->requests()
             ->where('type', RequestType::TERMINATION)
-            ->with(['termination', 'feeQuote'])
+            ->with(['termination', 'feeQuote', 'feeQuote.lines', 'creator'])
             ->orderBy('created_at', 'desc')
             ->get();
 
-        return response()->json(['data' => $terminations]);
+        return response()->json(['data' => ApplicationRequestResource::collection($terminations)]);
     }
 
     /**
@@ -56,7 +56,7 @@ class TerminationController extends Controller
         );
 
         return response()->json([
-            'data' => $terminationRequest,
+            'data' => new ApplicationRequestResource($terminationRequest->load(['creator'])),
             'message' => 'Termination request created successfully.',
         ], 201);
     }
@@ -64,27 +64,31 @@ class TerminationController extends Controller
     /**
      * Get a specific termination request.
      */
-    public function show(int $requestId): JsonResponse
+    public function show(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'termination', 'feeQuote', 'feeQuote.lines', 'attachments'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('view', $application);
+
+        $request = ApplicationRequest::with(['application', 'creator', 'termination', 'feeQuote', 'feeQuote.lines', 'attachments.file'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::TERMINATION)
             ->findOrFail($requestId);
 
-        $this->authorize('view', $request->application);
-
-        return response()->json(['data' => $request]);
+        return response()->json(['data' => new ApplicationRequestResource($request)]);
     }
 
     /**
      * Update a draft termination request.
      */
-    public function update(Request $request, int $requestId): JsonResponse
+    public function update(Request $request, int $applicationId, int $requestId): JsonResponse
     {
-        $terminationRequest = ApplicationRequest::with(['application', 'termination'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $terminationRequest = ApplicationRequest::with(['application', 'termination', 'creator', 'feeQuote.lines'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::TERMINATION)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $terminationRequest->application);
 
         if (!$terminationRequest->canEdit()) {
             return response()->json([
@@ -104,7 +108,7 @@ class TerminationController extends Controller
         $terminationRequest->termination->update($updateData);
 
         return response()->json([
-            'data' => $terminationRequest->load('termination'),
+            'data' => new ApplicationRequestResource($terminationRequest->fresh(['termination', 'creator', 'feeQuote.lines'])),
             'message' => 'Termination updated successfully.',
         ]);
     }
@@ -112,13 +116,15 @@ class TerminationController extends Controller
     /**
      * Delete a draft termination request.
      */
-    public function destroy(int $requestId): JsonResponse
+    public function destroy(int $applicationId, int $requestId): JsonResponse
     {
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
         $request = ApplicationRequest::with('application')
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::TERMINATION)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $request->application);
 
         $this->terminationService->deleteTermination($request);
 
@@ -130,24 +136,20 @@ class TerminationController extends Controller
     /**
      * Submit a termination request.
      */
-    public function submit(int $requestId): JsonResponse
+    public function submit(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'termination'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $request = ApplicationRequest::with(['application', 'termination', 'feeQuote'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::TERMINATION)
             ->findOrFail($requestId);
 
-        $this->authorize('update', $request->application);
-
-        if (!$request->canSubmit()) {
-            return response()->json([
-                'message' => 'Only draft terminations can be submitted.',
-            ], 400);
-        }
-
-        $request->update(['status' => \App\Enums\RequestStatus::SUBMITTED]);
+        $submittedRequest = $this->terminationService->submitRequest($request);
 
         return response()->json([
-            'data' => $request,
+            'data' => new ApplicationRequestResource($submittedRequest->load(['creator', 'termination', 'feeQuote', 'feeQuote.lines'])),
             'message' => 'Termination submitted successfully.',
         ]);
     }

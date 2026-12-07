@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\PriorityClaim;
@@ -33,6 +34,12 @@ class PriorityClaimController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify priority claims directly.',
+            ], 400);
+        }
+
         $validated = $request->validate([
             'kind' => 'nullable|string|in:VN_FIRST,PARIS,OTHER',
             'number' => 'required|string|max:100',
@@ -50,6 +57,12 @@ class PriorityClaimController extends Controller
             'agreement_name' => $validated['agreement_name'] ?? null,
         ]);
 
+        $count = $application->priorityClaims()->count();
+        $application->metrics?->update([
+            'priority_count' => $count,
+            'has_priority' => $count > 0,
+        ]);
+
         return response()->json(['data' => $claim], 201);
     }
 
@@ -60,6 +73,12 @@ class PriorityClaimController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify priority claims directly.',
+            ], 400);
+        }
 
         $claim = PriorityClaim::where('application_id', $applicationId)
             ->where('id', $claimId)
@@ -86,11 +105,23 @@ class PriorityClaimController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify priority claims directly.',
+            ], 400);
+        }
+
         $claim = PriorityClaim::where('application_id', $applicationId)
             ->where('id', $claimId)
             ->firstOrFail();
 
         $claim->delete();
+
+        $count = $application->priorityClaims()->count();
+        $application->metrics?->update([
+            'priority_count' => $count,
+            'has_priority' => $count > 0,
+        ]);
 
         return response()->json(['message' => 'Priority claim deleted successfully']);
     }

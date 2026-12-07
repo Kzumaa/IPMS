@@ -44,7 +44,7 @@ const PaymentStatusBadge: React.FC<PaymentStatusBadgeProps> = ({
         },
         PARTIALLY_REFUNDED: {
             color: 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400',
-            icon: 'partial_refund',
+            icon: 'currency_exchange',
         },
         EXPIRED: {
             color: 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400',

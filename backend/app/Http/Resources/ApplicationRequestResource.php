@@ -27,17 +27,26 @@ class ApplicationRequestResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
 
+            // Application summary
+            'application' => $this->whenLoaded('application', fn() => [
+                'id' => $this->application->id,
+                'filing_number' => $this->application->app_no,
+                'title' => $this->application->title,
+                'app_type' => $this->application->app_type?->value,
+                'status' => $this->application->status?->value,
+            ]),
+
             // Creator
             'creator' => $this->whenLoaded('creator', fn() => [
                 'id' => $this->creator->id,
-                'name' => $this->creator->name,
+                'name' => $this->creator->full_name,
                 'email' => $this->creator->email,
             ]),
 
             // Processor (staff)
             'processor' => $this->whenLoaded('processor', fn() => [
                 'id' => $this->processor->id,
-                'name' => $this->processor->name,
+                'name' => $this->processor->full_name,
             ]),
 
             // Type-specific details
@@ -48,13 +57,13 @@ class ApplicationRequestResource extends JsonResource
                 'old_value' => $this->amendment->old_value,
                 'new_value' => $this->amendment->new_value,
                 'pending_version_id' => $this->amendment->pending_version_id,
-                'pending_version' => $this->whenLoaded('amendment.pendingVersion', fn() => [
+                'pending_version' => $this->amendment->relationLoaded('pendingVersion') && $this->amendment->pendingVersion ? [
                     'id' => $this->amendment->pendingVersion->id,
                     'version_number' => $this->amendment->pendingVersion->version_number,
                     'changed_fields' => $this->amendment->pendingVersion->changed_fields,
                     'field_changes' => $this->amendment->pendingVersion->field_changes,
                     'created_at' => $this->amendment->pendingVersion->created_at?->toIso8601String(),
-                ]),
+                ] : null,
             ]),
 
             'assignment' => $this->whenLoaded('assignment', fn() => [
@@ -62,16 +71,16 @@ class ApplicationRequestResource extends JsonResource
                 'transfer_type_label' => $this->assignment->transfer_type->label(),
                 'contract_number' => $this->assignment->contract_number,
                 'contract_date' => $this->assignment->contract_date?->format('Y-m-d'),
-                'assignor' => $this->whenLoaded('assignment.assignor', fn() => [
+                'assignor' => $this->assignment->relationLoaded('assignor') && $this->assignment->assignor ? [
                     'id' => $this->assignment->assignor->id,
-                    'name' => $this->assignment->assignor->name,
+                    'name' => $this->assignment->assignor->full_name,
                     'email' => $this->assignment->assignor->email,
-                ]),
-                'assignee' => $this->whenLoaded('assignment.assignee', fn() => [
+                ] : null,
+                'assignee' => $this->assignment->relationLoaded('assignee') && $this->assignment->assignee ? [
                     'id' => $this->assignment->assignee->id,
-                    'name' => $this->assignment->assignee->name,
+                    'name' => $this->assignment->assignee->full_name,
                     'email' => $this->assignment->assignee->email,
-                ]),
+                ] : null,
             ]),
 
             'license' => $this->whenLoaded('license', fn() => [
@@ -85,14 +94,14 @@ class ApplicationRequestResource extends JsonResource
                 'licensor' => $this->license->relationLoaded('licensor') && $this->license->licensor
                     ? [
                         'id' => $this->license->licensor->id,
-                        'name' => $this->license->licensor->name,
+                        'name' => $this->license->licensor->full_name,
                         'email' => $this->license->licensor->email,
                     ]
                     : null,
                 'licensees' => $this->license->relationLoaded('licensees')
                     ? $this->license->licensees->map(fn($licenseeRecord) => [
                         'id' => $licenseeRecord->licensee->id,
-                        'name' => $licenseeRecord->licensee->name,
+                        'name' => $licenseeRecord->licensee->full_name,
                         'email' => $licenseeRecord->licensee->email,
                     ])
                     : null,
@@ -108,6 +117,21 @@ class ApplicationRequestResource extends JsonResource
                 'resolution' => $this->complaint->resolution?->value,
             ]),
 
+            'renewal' => $this->whenLoaded('renewal', fn() => [
+                'renewal_years' => $this->renewal->renewal_years,
+                'current_expiration_date' => $this->renewal->current_expiration_date?->format('Y-m-d'),
+                'new_expiration_date' => $this->renewal->new_expiration_date?->format('Y-m-d'),
+            ]),
+
+            'termination' => $this->whenLoaded('termination', fn() => [
+                'reason' => $this->termination->reason,
+            ]),
+
+            'withdrawal' => $this->whenLoaded('withdrawal', fn() => [
+                'reason' => $this->withdrawal->reason,
+                'effective_date' => $this->withdrawal->effective_date?->format('Y-m-d'),
+            ]),
+
             // Fee quote
             'fee_quote' => $this->whenLoaded('feeQuote', fn() => [
                 'id' => $this->feeQuote->id,
@@ -115,15 +139,15 @@ class ApplicationRequestResource extends JsonResource
                 'currency' => $this->feeQuote->currency,
                 'total_amount' => $this->feeQuote->total_amount,
                 'status' => $this->feeQuote->status,
-                'lines' => $this->whenLoaded('feeQuote.lines', fn() =>
-                    $this->feeQuote->lines->map(fn($line) => [
+                'lines' => $this->feeQuote->relationLoaded('lines')
+                    ? $this->feeQuote->lines->map(fn($line) => [
                         'fee_code' => $line->fee_code,
                         'label' => $line->label,
                         'units' => $line->units,
                         'unit_price' => $line->unit_price,
                         'amount' => $line->amount,
                     ])
-                ),
+                    : null,
             ]),
 
             // Attachments

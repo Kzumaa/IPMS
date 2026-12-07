@@ -13,10 +13,12 @@ import requestService from '../../features/request/services/requestService';
 // Pre-grant statuses that allow withdrawal
 const PRE_GRANT_STATUSES: string[] = [
   ApplicationStatus.SUBMITTED,
-  ApplicationStatus.FORMALITY_CHECKING,
+  ApplicationStatus.FORMALITY_EXAM,
   ApplicationStatus.FORMALITY_PASSED,
   ApplicationStatus.PUBLISHED,
-  ApplicationStatus.SUBSTANTIVE_CHECKING,
+  ApplicationStatus.SUB_EXAM_REQ,
+  ApplicationStatus.SUB_EXAM,
+  ApplicationStatus.WAITING_RESPONSE,
 ];
 
 const CreateWithdrawalPage: React.FC = () => {
@@ -128,7 +130,7 @@ const CreateWithdrawalPage: React.FC = () => {
               onCancel={handleCancel}
               loading={loading}
               applicationTitle={currentApplication?.title}
-              filingNumber={currentApplication?.filing_number}
+              filingNumber={currentApplication?.filing_number ?? undefined}
             />
           </div>
         )}

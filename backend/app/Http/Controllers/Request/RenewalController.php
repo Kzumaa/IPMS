@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Request;
 
 use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
 use App\Services\Request\RenewalService;
@@ -29,11 +30,11 @@ class RenewalController extends Controller
 
         $renewals = $application->requests()
             ->where('type', RequestType::RENEWAL)
-            ->with(['renewal', 'feeQuote'])
+            ->with(['renewal', 'feeQuote', 'feeQuote.lines', 'creator'])
             ->orderBy('created_at', 'desc')
             ->get();
 
-        return response()->json(['data' => $renewals]);
+        return response()->json(['data' => ApplicationRequestResource::collection($renewals)]);
     }
 
     /**
@@ -50,7 +51,7 @@ class RenewalController extends Controller
         );
 
         return response()->json([
-            'data' => $renewalRequest,
+            'data' => new ApplicationRequestResource($renewalRequest->load(['creator'])),
             'message' => 'Renewal request created successfully.',
         ], 201);
     }
@@ -58,27 +59,31 @@ class RenewalController extends Controller
     /**
      * Get a specific renewal request.
      */
-    public function show(int $requestId): JsonResponse
+    public function show(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'renewal', 'feeQuote', 'feeQuote.lines', 'attachments'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('view', $application);
+
+        $request = ApplicationRequest::with(['application', 'creator', 'renewal', 'feeQuote', 'feeQuote.lines', 'attachments.file'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::RENEWAL)
             ->findOrFail($requestId);
 
-        $this->authorize('view', $request->application);
-
-        return response()->json(['data' => $request]);
+        return response()->json(['data' => new ApplicationRequestResource($request)]);
     }
 
     /**
      * Update a draft renewal request.
      */
-    public function update(Request $request, int $requestId): JsonResponse
+    public function update(Request $request, int $applicationId, int $requestId): JsonResponse
     {
-        $renewalRequest = ApplicationRequest::with(['application', 'renewal'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $renewalRequest = ApplicationRequest::with(['application', 'renewal', 'creator', 'feeQuote.lines'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::RENEWAL)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $renewalRequest->application);
 
         if (!$renewalRequest->canEdit()) {
             return response()->json([
@@ -87,27 +92,24 @@ class RenewalController extends Controller
         }
 
         // Renewal duration is fixed for Industrial Designs, so no update logic for years needed.
-        // If we had editable fields (like attachments), we would update them here.
-        // For now, just return the request.
-
         return response()->json([
-            'data' => $renewalRequest->load('renewal'),
+            'data' => new ApplicationRequestResource($renewalRequest),
             'message' => 'Renewal updated successfully.',
         ]);
-
-
     }
 
     /**
      * Delete a draft renewal request.
      */
-    public function destroy(int $requestId): JsonResponse
+    public function destroy(int $applicationId, int $requestId): JsonResponse
     {
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
         $request = ApplicationRequest::with('application')
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::RENEWAL)
             ->findOrFail($requestId);
-
-        $this->authorize('update', $request->application);
 
         $this->renewalService->deleteRenewal($request);
 
@@ -119,24 +121,20 @@ class RenewalController extends Controller
     /**
      * Submit a renewal request.
      */
-    public function submit(int $requestId): JsonResponse
+    public function submit(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'renewal'])
+        $application = Application::findOrFail($applicationId);
+        $this->authorize('update', $application);
+
+        $request = ApplicationRequest::with(['application', 'renewal', 'feeQuote'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::RENEWAL)
             ->findOrFail($requestId);
 
-        $this->authorize('update', $request->application);
-
-        if (!$request->canSubmit()) {
-            return response()->json([
-                'message' => 'Only draft renewals can be submitted.',
-            ], 400);
-        }
-
-        $request->update(['status' => \App\Enums\RequestStatus::SUBMITTED]);
+        $submittedRequest = $this->renewalService->submitRequest($request);
 
         return response()->json([
-            'data' => $request,
+            'data' => new ApplicationRequestResource($submittedRequest->load(['creator', 'renewal', 'feeQuote', 'feeQuote.lines'])),
             'message' => 'Renewal submitted successfully.',
         ]);
     }

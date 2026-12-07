@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Application;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationPartyResource;
 use App\Models\Application;
@@ -24,6 +25,12 @@ class ApplicationPartyController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'role' => 'required|in:APPLICANT,INVENTOR,REPRESENTATIVE',
@@ -62,12 +69,19 @@ class ApplicationPartyController extends Controller
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
+
         $party = ApplicationParty::where('application_id', $applicationId)
             ->where('id', $partyId)
             ->firstOrFail();
 
         $validated = $request->validate([
             'role' => 'nullable|in:APPLICANT,INVENTOR,REPRESENTATIVE',
+            'user_id' => 'nullable|exists:users,id',
             'snapshot_name' => 'nullable|string|max:500',
             'snapshot_address' => 'nullable|string',
             'snapshot_email' => 'nullable|email|max:255',
@@ -88,6 +102,12 @@ class ApplicationPartyController extends Controller
     {
         $application = Application::findOrFail($applicationId);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can modify parties directly.',
+            ], 400);
+        }
 
         $party = ApplicationParty::where('application_id', $applicationId)
             ->where('id', $partyId)

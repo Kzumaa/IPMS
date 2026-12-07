@@ -14,76 +14,90 @@ class TestDataSeeder extends Seeder
     public function run(): void
     {
         // Create test user
-        $user = User::create([
-            'full_name' => 'Test User',
-            'email' => 'test@example.com',
-            'password' => bcrypt('password'),
-            'is_org' => false,
-        ]);
+        $user = User::firstOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'full_name' => 'Test User',
+                'password' => bcrypt('password'),
+                'is_org' => false,
+            ]
+        );
 
         // Create test applications
-        $app1 = Application::create([
-            'app_no' => null,
-            'app_type' => AppType::PATENT,
-            'title' => 'Quantum Computing Algorithm',
-            'status' => ApplicationStatus::DRAFT,
-            'applicant_is_inventor' => true,
-            'publication_early_requested' => false,
-            'pub_delay_months' => null,
-            'receiving_org_id' => null,
-            'current_assignee_id' => null,
-            'created_by' => $user->id,
-        ]);
+        $app1 = Application::firstOrCreate(
+            ['created_by' => $user->id, 'title' => 'Quantum Computing Algorithm'],
+            [
+                'app_no' => null,
+                'app_type' => AppType::PATENT,
+                'status' => ApplicationStatus::DRAFT,
+                'applicant_is_inventor' => true,
+                'publication_early_requested' => false,
+                'pub_delay_months' => null,
+                'receiving_org_id' => null,
+                'current_assignee_id' => null,
+            ]
+        );
 
-        $app2 = Application::create([
-            'app_no' => 'VN001234',
-            'app_type' => AppType::INDUSTRIAL_DESIGN,
-            'title' => 'Modern Chair Design',
-            'filing_date' => now()->subDays(30),
-            'status' => ApplicationStatus::SUBMITTED,
-            'applicant_is_inventor' => false,
-            'publication_early_requested' => false,
-            'pub_delay_months' => null,
-            'receiving_org_id' => null,
-            'current_assignee_id' => null,
-            'created_by' => $user->id,
-        ]);
+        $app2 = Application::firstOrCreate(
+            ['app_no' => 'VN001234'],
+            [
+                'app_type' => AppType::INDUSTRIAL_DESIGN,
+                'title' => 'Modern Chair Design',
+                'filing_date' => now()->subDays(30),
+                'status' => ApplicationStatus::SUBMITTED,
+                'applicant_is_inventor' => false,
+                'publication_early_requested' => false,
+                'pub_delay_months' => null,
+                'receiving_org_id' => null,
+                'current_assignee_id' => null,
+                'created_by' => $user->id,
+            ]
+        );
 
-        $app3 = Application::create([
-            'app_no' => null,
-            'app_type' => AppType::UTILITY,
-            'title' => 'Water Purification Device',
-            'status' => ApplicationStatus::DRAFT,
-            'applicant_is_inventor' => true,
-            'publication_early_requested' => false,
-            'pub_delay_months' => null,
-            'receiving_org_id' => null,
-            'current_assignee_id' => null,
-            'created_by' => $user->id,
-        ]);
+        $app3 = Application::firstOrCreate(
+            ['created_by' => $user->id, 'title' => 'Water Purification Device'],
+            [
+                'app_no' => null,
+                'app_type' => AppType::UTILITY,
+                'status' => ApplicationStatus::DRAFT,
+                'applicant_is_inventor' => true,
+                'publication_early_requested' => false,
+                'pub_delay_months' => null,
+                'receiving_org_id' => null,
+                'current_assignee_id' => null,
+            ]
+        );
 
         // Add parties to app1
-        ApplicationParty::create([
-            'application_id' => $app1->id,
-            'role' => 'APPLICANT',
-            'user_id' => $user->id,
-            'snapshot_name' => 'Test User',
-            'snapshot_address' => '123 Main St, Hanoi, Vietnam',
-            'snapshot_email' => 'test@example.com',
-            'nationality' => 'VN',
-            'is_primary' => true,
-        ]);
+        ApplicationParty::firstOrCreate(
+            [
+                'application_id' => $app1->id,
+                'role' => 'APPLICANT',
+                'snapshot_email' => 'test@example.com',
+            ],
+            [
+                'user_id' => $user->id,
+                'snapshot_name' => 'Test User',
+                'snapshot_address' => '123 Main St, Hanoi, Vietnam',
+                'nationality' => 'VN',
+                'is_primary' => true,
+            ]
+        );
 
-        ApplicationParty::create([
-            'application_id' => $app1->id,
-            'role' => 'INVENTOR',
-            'user_id' => $user->id,
-            'snapshot_name' => 'John Inventor',
-            'snapshot_address' => '456 Innovation Ave, HCMC, Vietnam',
-            'snapshot_email' => 'inventor@example.com',
-            'nationality' => 'VN',
-            'is_primary' => false,
-        ]);
+        ApplicationParty::firstOrCreate(
+            [
+                'application_id' => $app1->id,
+                'role' => 'INVENTOR',
+                'snapshot_email' => 'inventor@example.com',
+            ],
+            [
+                'user_id' => $user->id,
+                'snapshot_name' => 'John Inventor',
+                'snapshot_address' => '456 Innovation Ave, HCMC, Vietnam',
+                'nationality' => 'VN',
+                'is_primary' => false,
+            ]
+        );
 
         $this->command->info('Test data created successfully!');
         $this->command->info("User: {$user->email} / password");

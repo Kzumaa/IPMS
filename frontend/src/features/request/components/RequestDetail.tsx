@@ -3,11 +3,63 @@ import { useTranslation } from "react-i18next";
 import type { ApplicationRequest } from "../types/requestTypes";
 import RequestStatusBadge from "./RequestStatusBadge";
 import RequestTypeBadge from "./RequestTypeBadge";
+import { PaymentButton } from "../../payment/components";
 import {
   TransferTypeLabels,
   LicenseTypeLabels,
   ComplaintResolutionLabels,
 } from "../types/enums";
+
+interface PartyDiffItem {
+  snapshot_name?: string;
+  name?: string;
+  role?: string;
+  party_type?: string;
+  snapshot_email?: string;
+  email?: string;
+  snapshot_address?: string;
+  address?: string;
+  phone?: string;
+  id_number?: string;
+  id_type?: string;
+  nationality_text?: string;
+  nationality?: string;
+  country_code?: string;
+  [key: string]: unknown;
+}
+
+interface PartyDiffMod {
+  old: PartyDiffItem;
+  new: PartyDiffItem;
+}
+
+interface AttachmentDiffFile {
+  original_filename?: string;
+  filename?: string;
+  doc_type?: string;
+}
+
+interface AttachmentReplacement {
+  doc_type: string;
+  old_files?: AttachmentDiffFile[];
+  new_files?: AttachmentDiffFile[];
+}
+
+interface PriorityClaimDiffItem {
+  country_code?: string;
+  number?: string;
+  app_no?: string;
+  filing_date?: string;
+}
+
+interface AmendmentFieldChange {
+  added?: PartyDiffItem[] | AttachmentDiffFile[] | PriorityClaimDiffItem[];
+  removed?: PartyDiffItem[] | AttachmentDiffFile[] | PriorityClaimDiffItem[];
+  modified?: PartyDiffMod[];
+  replaced?: AttachmentReplacement[];
+  old?: unknown;
+  new?: unknown;
+}
 
 interface RequestDetailProps {
   request: ApplicationRequest;
@@ -97,22 +149,23 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
               </h5>
               <div className="space-y-3">
                 {Object.entries(amendment.pending_version.field_changes).map(
-                  ([field, change]: [string, any]) => {
+                  ([field, rawChange]) => {
+                    const change = rawChange as AmendmentFieldChange;
                     // Handle party changes with detailed info
                     if (
                       field === "parties" &&
                       typeof change === "object" &&
                       (change.added || change.removed || change.modified)
                     ) {
-                      const getPartyDisplayName = (party: any): string => {
+                      const getPartyDisplayName = (party: PartyDiffItem): string => {
                         return party.snapshot_name || party.name || "Unknown";
                       };
 
-                      const getPartyRole = (party: any): string => {
+                      const getPartyRole = (party: PartyDiffItem): string => {
                         return party.role || party.party_type || "Unknown Role";
                       };
 
-                      const renderPartyDetails = (party: any) => {
+                      const renderPartyDetails = (party: PartyDiffItem) => {
                         const name = getPartyDisplayName(party);
                         const email = party.snapshot_email || party.email;
                         const address = party.snapshot_address || party.address;
@@ -133,7 +186,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                         );
                       };
 
-                      const renderPartyFieldChanges = (oldParty: any, newParty: any) => {
+                      const renderPartyFieldChanges = (oldParty: PartyDiffItem, newParty: PartyDiffItem) => {
                         const fields = [
                           { key: ['snapshot_name', 'name'], label: 'Name' },
                           { key: ['snapshot_email', 'email'], label: 'Email' },
@@ -149,12 +202,16 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
 
                         fields.forEach(({ key, label }) => {
                           const keys = Array.isArray(key) ? key : [key];
-                          let oldValue = null;
-                          let newValue = null;
+                          let oldValue: string | null = null;
+                          let newValue: string | null = null;
 
                           for (const k of keys) {
-                            if (oldValue === null && oldParty[k] !== undefined) oldValue = oldParty[k];
-                            if (newValue === null && newParty[k] !== undefined) newValue = newParty[k];
+                            if (oldValue === null && oldParty[k] !== undefined && oldParty[k] !== null) {
+                              oldValue = String(oldParty[k]);
+                            }
+                            if (newValue === null && newParty[k] !== undefined && newParty[k] !== null) {
+                              newValue = String(newParty[k]);
+                            }
                           }
 
                           if (oldValue !== newValue) {
@@ -169,6 +226,10 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                         return changes;
                       };
 
+                      const addedParties = (change.added || []) as PartyDiffItem[];
+                      const removedParties = (change.removed || []) as PartyDiffItem[];
+                      const modifiedParties = (change.modified || []) as PartyDiffMod[];
+
                       return (
                         <div
                           key={field}
@@ -179,13 +240,13 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                           </div>
                           <div className="space-y-3">
                             {/* Added Parties */}
-                            {change.added && change.added.length > 0 && (
+                            {addedParties.length > 0 && (
                               <div className="bg-green-50 dark:bg-green-900/20 p-2 rounded">
                                 <p className="text-xs font-semibold text-green-600 dark:text-green-400 mb-2">
-                                  Added Parties ({change.added.length})
+                                  Added Parties ({addedParties.length})
                                 </p>
                                 <div className="space-y-2">
-                                  {change.added.map((party: any, idx: number) => (
+                                  {addedParties.map((party, idx) => (
                                     <div key={idx} className="border-l-2 border-green-400 pl-2">
                                       {renderPartyDetails(party)}
                                     </div>
@@ -195,13 +256,13 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                             )}
 
                             {/* Removed Parties */}
-                            {change.removed && change.removed.length > 0 && (
+                            {removedParties.length > 0 && (
                               <div className="bg-red-50 dark:bg-red-900/20 p-2 rounded">
                                 <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-2">
-                                  Removed Parties ({change.removed.length})
+                                  Removed Parties ({removedParties.length})
                                 </p>
                                 <div className="space-y-2">
-                                  {change.removed.map((party: any, idx: number) => (
+                                  {removedParties.map((party, idx) => (
                                     <div key={idx} className="border-l-2 border-red-400 pl-2 line-through opacity-70">
                                       {renderPartyDetails(party)}
                                     </div>
@@ -211,13 +272,13 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                             )}
 
                             {/* Modified Parties */}
-                            {change.modified && change.modified.length > 0 && (
+                            {modifiedParties.length > 0 && (
                               <div className="bg-amber-50 dark:bg-amber-900/20 p-2 rounded">
                                 <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-2">
-                                  Modified Parties ({change.modified.length})
+                                  Modified Parties ({modifiedParties.length})
                                 </p>
                                 <div className="space-y-3">
-                                  {change.modified.map((mod: any, idx: number) => {
+                                  {modifiedParties.map((mod, idx) => {
                                     const fieldChanges = renderPartyFieldChanges(mod.old, mod.new);
                                     return (
                                       <div key={idx} className="border-l-2 border-amber-400 pl-2">
@@ -264,6 +325,9 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                       typeof change === "object" &&
                       (change.added || change.removed || change.replaced)
                     ) {
+                      const addedDocs = (change.added || []) as AttachmentDiffFile[];
+                      const removedDocs = (change.removed || []) as AttachmentDiffFile[];
+                      const replacedDocs = (change.replaced || []) as AttachmentReplacement[];
                       return (
                         <div
                           key={field}
@@ -274,19 +338,19 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                           </div>
 
                           {/* Added files */}
-                          {change.added && change.added.length > 0 && (
+                          {addedDocs.length > 0 && (
                             <div className="mb-3">
                               <span className="text-xs font-semibold text-green-600 dark:text-green-400">
-                                Added ({change.added.length}):
+                                Added ({addedDocs.length}):
                               </span>
                               <ul className="mt-1 space-y-1">
-                                {change.added.map((doc: any, idx: number) => (
+                                {addedDocs.map((doc, idx) => (
                                   <li
                                     key={idx}
                                     className="text-xs text-slate-600 dark:text-slate-400 ml-2"
                                   >
                                     •{" "}
-                                    {doc.filename || doc.doc_type || "Document"}
+                                    {doc.original_filename || doc.filename || doc.doc_type || "Document"}
                                     {doc.doc_type && ` (${doc.doc_type})`}
                                   </li>
                                 ))}
@@ -295,19 +359,19 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                           )}
 
                           {/* Removed files */}
-                          {change.removed && change.removed.length > 0 && (
+                          {removedDocs.length > 0 && (
                             <div className="mb-3">
                               <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                                Removed ({change.removed.length}):
+                                Removed ({removedDocs.length}):
                               </span>
                               <ul className="mt-1 space-y-1">
-                                {change.removed.map((doc: any, idx: number) => (
+                                {removedDocs.map((doc, idx) => (
                                   <li
                                     key={idx}
                                     className="text-xs text-slate-600 dark:text-slate-400 ml-2 line-through"
                                   >
                                     •{" "}
-                                    {doc.filename || doc.doc_type || "Document"}
+                                    {doc.original_filename || doc.filename || doc.doc_type || "Document"}
                                     {doc.doc_type && ` (${doc.doc_type})`}
                                   </li>
                                 ))}
@@ -316,13 +380,13 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                           )}
 
                           {/* Replaced files */}
-                          {change.replaced && change.replaced.length > 0 && (
+                          {replacedDocs.length > 0 && (
                             <div>
                               <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">
-                                Replaced ({change.replaced.length}):
+                                Replaced ({replacedDocs.length}):
                               </span>
-                              {change.replaced.map(
-                                (replacement: any, idx: number) => (
+                              {replacedDocs.map(
+                                (replacement, idx) => (
                                   <div
                                     key={idx}
                                     className="mt-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3"
@@ -340,13 +404,14 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                           </span>
                                           <ul className="mt-0.5 space-y-0.5">
                                             {replacement.old_files.map(
-                                              (file: any, fileIdx: number) => (
+                                              (file, fileIdx) => (
                                                 <li
                                                   key={fileIdx}
                                                   className="text-xs text-slate-600 dark:text-slate-400 ml-2 line-through"
                                                 >
                                                   •{" "}
-                                                  {file.filename ||
+                                                  {file.original_filename ||
+                                                    file.filename ||
                                                     "Unknown file"}
                                                 </li>
                                               )
@@ -364,13 +429,14 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                                           </span>
                                           <ul className="mt-0.5 space-y-0.5">
                                             {replacement.new_files.map(
-                                              (file: any, fileIdx: number) => (
+                                              (file, fileIdx) => (
                                                 <li
                                                   key={fileIdx}
                                                   className="text-xs text-slate-600 dark:text-slate-400 ml-2"
                                                 >
                                                   •{" "}
-                                                  {file.filename ||
+                                                  {file.original_filename ||
+                                                    file.filename ||
                                                     "Unknown file"}
                                                 </li>
                                               )
@@ -383,6 +449,100 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
                               )}
                             </div>
                           )}
+                        </div>
+                      );
+                    }
+
+                    if (
+                      field === "priority_claims" &&
+                      typeof change === "object" &&
+                      change !== null &&
+                      (change.added || change.removed)
+                    ) {
+                      const addedClaims = (change.added || []) as PriorityClaimDiffItem[];
+                      const removedClaims = (change.removed || []) as PriorityClaimDiffItem[];
+                      return (
+                        <div
+                          key={field}
+                          className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3"
+                        >
+                          <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            {getFieldLabel(field)}
+                          </div>
+                          {addedClaims.length > 0 && (
+                            <div className="mb-2">
+                              <span className="text-xs font-semibold text-green-600 dark:text-green-400">
+                                Added ({addedClaims.length}):
+                              </span>
+                              <ul className="mt-1 space-y-1">
+                                {addedClaims.map((claim, idx) => (
+                                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 ml-2">
+                                    • {claim.country_code} {claim.number || claim.app_no} ({formatDate(claim.filing_date)})
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {removedClaims.length > 0 && (
+                            <div>
+                              <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                                Removed ({removedClaims.length}):
+                              </span>
+                              <ul className="mt-1 space-y-1">
+                                {removedClaims.map((claim, idx) => (
+                                  <li key={idx} className="text-xs text-slate-600 dark:text-slate-300 ml-2 line-through">
+                                    • {claim.country_code} {claim.number || claim.app_no} ({formatDate(claim.filing_date)})
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    if (
+                      field === "metrics" &&
+                      typeof change === "object" &&
+                      change !== null &&
+                      (change.old || change.new)
+                    ) {
+                      const metricKeys = Array.from(
+                        new Set([
+                          ...Object.keys((change.old as Record<string, unknown>) || {}),
+                          ...Object.keys((change.new as Record<string, unknown>) || {}),
+                        ])
+                      ).filter(
+                        (k) =>
+                          ((change.old as Record<string, unknown>)?.[k] ?? null) !==
+                          ((change.new as Record<string, unknown>)?.[k] ?? null)
+                      );
+                      return (
+                        <div
+                          key={field}
+                          className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3"
+                        >
+                          <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            {getFieldLabel(field)}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            {metricKeys.map((k) => (
+                              <div key={k} className="flex items-center justify-between bg-white dark:bg-slate-800 px-2.5 py-1.5 rounded border border-slate-200 dark:border-slate-600">
+                                <span className="text-slate-600 dark:text-slate-400 capitalize">
+                                  {k.replace(/_/g, " ")}
+                                </span>
+                                <span className="flex items-center gap-1.5 font-medium">
+                                  <span className="text-red-600 dark:text-red-400 line-through">
+                                    {String((change.old as Record<string, unknown>)?.[k] ?? "-")}
+                                  </span>
+                                  <span>→</span>
+                                  <span className="text-green-600 dark:text-green-400">
+                                    {String((change.new as Record<string, unknown>)?.[k] ?? "-")}
+                                  </span>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       );
                     }
@@ -425,7 +585,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
             <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <dt className="text-sm text-slate-500 dark:text-slate-400 mb-2">
-                  {t("request.amendment.sections", "Affected Sections")}
+                  {t("request.amendment.sectionsLabel", "Affected Sections")}
                 </dt>
                 <dd>
                   <div className="flex flex-wrap gap-2">
@@ -774,16 +934,18 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
         <h4 className="font-medium text-slate-900 dark:text-white">
           {t("request.termination.details")}
         </h4>
-        <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <dt className="text-sm text-slate-500 dark:text-slate-400">
-              {t("request.termination.effectiveDate")}
-            </dt>
-            <dd className="text-sm text-slate-900 dark:text-white">
-              {formatDate(termination.effective_date)}
-            </dd>
-          </div>
-        </dl>
+        {termination.effective_date && (
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <dt className="text-sm text-slate-500 dark:text-slate-400">
+                {t("request.termination.effectiveDate")}
+              </dt>
+              <dd className="text-sm text-slate-900 dark:text-white">
+                {formatDate(termination.effective_date)}
+              </dd>
+            </div>
+          </dl>
+        )}
         {termination.reason && (
           <div>
             <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
@@ -791,6 +953,59 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
             </dt>
             <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg">
               {termination.reason}
+            </dd>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderSplitDetails = () => {
+    return (
+      <div className="space-y-4">
+        <h4 className="font-medium text-slate-900 dark:text-white">
+          {t("request.split.details", "Split Application Details")}
+        </h4>
+        <div>
+          <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+            {t("request.split.description", "Split Description")}
+          </dt>
+          <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg whitespace-pre-wrap">
+            {request.processing_notes || "-"}
+          </dd>
+        </div>
+      </div>
+    );
+  };
+
+  const renderWithdrawalDetails = () => {
+    if (!request.withdrawal) return null;
+    const { withdrawal } = request;
+
+    return (
+      <div className="space-y-4">
+        <h4 className="font-medium text-slate-900 dark:text-white">
+          {t("request.withdrawal.details", "Withdrawal Details")}
+        </h4>
+        {withdrawal.effective_date && (
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <dt className="text-sm text-slate-500 dark:text-slate-400">
+                {t("request.withdrawal.effectiveDate", "Effective Date")}
+              </dt>
+              <dd className="text-sm text-slate-900 dark:text-white">
+                {formatDate(withdrawal.effective_date)}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {withdrawal.reason && (
+          <div>
+            <dt className="text-sm text-slate-500 dark:text-slate-400 mb-1">
+              {t("request.withdrawal.reason", "Reason")}
+            </dt>
+            <dd className="text-sm text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-700/50 p-3 rounded-lg whitespace-pre-wrap">
+              {withdrawal.reason}
             </dd>
           </div>
         )}
@@ -806,12 +1021,16 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
         return renderAssignmentDetails();
       case "LICENSE":
         return renderLicenseDetails();
+      case "SPLIT":
+        return renderSplitDetails();
       case "COMPLAINT":
         return renderComplaintDetails();
       case "RENEWAL":
         return renderRenewalDetails();
       case "TERMINATION":
         return renderTerminationDetails();
+      case "WITHDRAWAL":
+        return renderWithdrawalDetails();
       default:
         return null;
     }
@@ -893,23 +1112,37 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
               {t("request.feeQuote")}
             </h4>
             <div className="bg-slate-50 dark:bg-slate-700/50 rounded-lg p-4">
-              <div className="flex justify-between items-center">
-                <span className="text-slate-600 dark:text-slate-400">
-                  {t("request.totalFee")}
-                </span>
-                <span className="text-lg font-semibold text-slate-900 dark:text-white">
-                  {formatCurrency(request.fee_quote.total_amount)}
-                </span>
-              </div>
-              <div className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                {t("request.feeStatus")}: {request.fee_quote.status}
+              <div className="flex flex-wrap justify-between items-center gap-4">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-slate-600 dark:text-slate-400">
+                      {t("request.totalFee")}:
+                    </span>
+                    <span className="text-lg font-semibold text-slate-900 dark:text-white">
+                      {formatCurrency(request.fee_quote.total_amount)}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {t("request.feeStatus")}: {request.fee_quote.status}
+                  </div>
+                </div>
+                {!["DRAFT", "REFUSED"].includes(request.status) &&
+                  ["DRAFT", "PENDING", "FINAL"].includes(request.fee_quote.status) &&
+                  Number(request.fee_quote.total_amount) > 0 && (
+                    <PaymentButton
+                      feeQuoteId={request.fee_quote.id}
+                      amount={Number(request.fee_quote.total_amount)}
+                      currency={request.fee_quote.currency || "VND"}
+                      size="sm"
+                    />
+                  )}
               </div>
             </div>
           </div>
         )}
 
         {/* Processing Notes */}
-        {request.processing_notes && (
+        {request.processing_notes && request.type !== "SPLIT" && (
           <div className="border-t border-slate-200 dark:border-slate-700 pt-6">
             <h4 className="font-medium text-slate-900 dark:text-white mb-2">
               {t("request.processingNotes")}
@@ -929,6 +1162,7 @@ const RequestDetail: React.FC<RequestDetailProps> = ({
               <button
                 type="button"
                 onClick={onDelete}
+                disabled={loading || submitting}
                 className="px-4 py-2 text-red-600 dark:text-red-400 border border-red-300 dark:border-red-600
                   rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
               >

@@ -18,7 +18,7 @@ class ApplicationPartyResource extends JsonResource
             'id' => $this->id,
             'application_id' => $this->application_id,
             'party_type' => $this->role, // Map 'role' to 'party_type'
-            'name' => $this->snapshot_name ?? $this->user?->name,
+            'name' => $this->snapshot_name ?? $this->user?->full_name,
             'address' => $this->snapshot_address,
             'nationality' => $this->nationality_text, // Full text like "Việt Nam"
             'country_code' => $this->nationality, // 2-char code like "VN"

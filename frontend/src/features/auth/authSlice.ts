@@ -18,18 +18,28 @@ const initialState: AuthState = {
     error: null,
 };
 
+interface ApiErrorShape {
+    response?: { data?: { message?: string } };
+    message?: string;
+}
+
+const getAuthErrorMessage = (error: unknown): string => {
+    const err = error as ApiErrorShape;
+    return (
+        err.response?.data?.message ||
+        err.message ||
+        String(error)
+    );
+};
+
 // Async Thunks
 export const registerApplicant = createAsyncThunk(
     'auth/registerApplicant',
     async (data: RegisterPayload, thunkAPI) => {
         try {
             return await authService.registerApplicant(data);
-        } catch (error: any) {
-            const message =
-                (error.response && error.response.data && error.response.data.message) ||
-                error.message ||
-                error.toString();
-            return thunkAPI.rejectWithValue(message);
+        } catch (error: unknown) {
+            return thunkAPI.rejectWithValue(getAuthErrorMessage(error));
         }
     }
 );
@@ -39,12 +49,8 @@ export const loginApplicant = createAsyncThunk(
     async (data: LoginPayload, thunkAPI) => {
         try {
             return await authService.loginApplicant(data);
-        } catch (error: any) {
-            const message =
-                (error.response && error.response.data && error.response.data.message) ||
-                error.message ||
-                error.toString();
-            return thunkAPI.rejectWithValue(message);
+        } catch (error: unknown) {
+            return thunkAPI.rejectWithValue(getAuthErrorMessage(error));
         }
     }
 );
@@ -54,12 +60,8 @@ export const loginStaff = createAsyncThunk(
     async (data: LoginPayload, thunkAPI) => {
         try {
             return await authService.loginStaff(data);
-        } catch (error: any) {
-            const message =
-                (error.response && error.response.data && error.response.data.message) ||
-                error.message ||
-                error.toString();
-            return thunkAPI.rejectWithValue(message);
+        } catch (error: unknown) {
+            return thunkAPI.rejectWithValue(getAuthErrorMessage(error));
         }
     }
 );
@@ -67,26 +69,18 @@ export const loginStaff = createAsyncThunk(
 export const logout = createAsyncThunk('auth/logout', async (_, thunkAPI) => {
     try {
         await authService.logout();
-    } catch (error: any) {
-        const message =
-            (error.response && error.response.data && error.response.data.message) ||
-            error.message ||
-            error.toString();
-        return thunkAPI.rejectWithValue(message);
+    } catch (error: unknown) {
+        return thunkAPI.rejectWithValue(getAuthErrorMessage(error));
     }
 });
 
 export const fetchMe = createAsyncThunk('auth/fetchMe', async (_, thunkAPI) => {
     try {
         return await authService.getMe();
-    } catch (error: any) {
+    } catch (error: unknown) {
         // If fetching user fails, clear the token
         localStorage.removeItem('token');
-        const message =
-            (error.response && error.response.data && error.response.data.message) ||
-            error.message ||
-            error.toString();
-        return thunkAPI.rejectWithValue(message);
+        return thunkAPI.rejectWithValue(getAuthErrorMessage(error));
     }
 });
 

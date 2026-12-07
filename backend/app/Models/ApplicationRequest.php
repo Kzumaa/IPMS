@@ -58,6 +58,11 @@ class ApplicationRequest extends Model
         return $this->hasOne(RequestAmendment::class, 'request_id');
     }
 
+    public function assignment(): HasOne
+    {
+        return $this->hasOne(RequestAssignment::class, 'request_id');
+    }
+
     public function license(): HasOne
     {
         return $this->hasOne(RequestLicense::class, 'request_id');
@@ -133,6 +138,7 @@ class ApplicationRequest extends Model
     {
         return match ($this->type) {
             RequestType::AMENDMENT => $this->amendment,
+            RequestType::ASSIGNMENT => $this->assignment,
             RequestType::LICENSE => $this->license,
             RequestType::COMPLAINT => $this->complaint,
             RequestType::RENEWAL => $this->renewal,

@@ -43,4 +43,9 @@ class AuthorityStaff extends Authenticatable
     {
         return $this->belongsTo(self::class, 'manager_id');
     }
+
+    public function isStaff(): bool
+    {
+        return (bool) $this->is_active;
+    }
 }

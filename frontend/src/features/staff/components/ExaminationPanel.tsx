@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { issueDecision, publishApplication, startFormalityExamination } from "../store/staffSlice";
@@ -68,13 +69,20 @@ export default function ExaminationPanel({
   const showFormalityExam = application.status === "FORMALITY_EXAM";
   // Publication can happen when application is FORMALITY_PASSED
   const showPublication = application.status === "FORMALITY_PASSED";
-  // Substantive examination happens after application is PUBLISHED or in SUB_EXAM
-  const showSubstantiveExam =
-    application.status === "PUBLISHED" || application.status === "SUB_EXAM";
-  // Decision can be issued when in SUB_EXAM_REQ or WAITING_RESPONSE
-  const showDecision =
-    application.status === "SUB_EXAM_REQ" ||
-    application.status === "WAITING_RESPONSE";
+  // Substantive examination happens after publication through substantive-exam / response stages
+  const showSubstantiveExam = [
+    "PUBLISHED",
+    "SUB_EXAM_REQ",
+    "SUB_EXAM",
+    "WAITING_RESPONSE",
+  ].includes(application.status);
+  // Decision can be issued from published/substantive-exam stages when needed
+  const showDecision = [
+    "PUBLISHED",
+    "SUB_EXAM_REQ",
+    "SUB_EXAM",
+    "WAITING_RESPONSE",
+  ].includes(application.status);
 
   if (
     !showStartFormality &&
@@ -83,11 +91,45 @@ export default function ExaminationPanel({
     !showSubstantiveExam &&
     !showDecision
   ) {
+    const lockedReasonMap: Record<string, string> = {
+      UNDER_AMENDMENT: t(
+        "staff.examination.lockedAmendment",
+        "Examination is paused while an amendment request is under review."
+      ),
+      COMPLAINING: t(
+        "staff.examination.lockedComplaint",
+        "A formal complaint is pending review."
+      ),
+      CHECKING_COMPLAINT: t(
+        "staff.examination.lockedComplaint",
+        "A complaint examination is currently in progress."
+      ),
+      WAITING_FOR_PAYMENT: t(
+        "staff.examination.lockedPayment",
+        "Examination is waiting for applicant fee payment."
+      ),
+    };
+    const lockReason = lockedReasonMap[application.status];
+    const isRequestLock = [
+      "UNDER_AMENDMENT",
+      "COMPLAINING",
+      "CHECKING_COMPLAINT",
+    ].includes(application.status);
+
     return (
-      <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
+      <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-6 border border-slate-200 dark:border-slate-700 space-y-2">
         <p className="text-slate-600 dark:text-slate-400">
-          {t("staff.examination.noActions")}
+          {lockReason || t("staff.examination.noActions")}
         </p>
+        {isRequestLock && (
+          <Link
+            to="/staff/requests"
+            className="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+          >
+            {t("staff.examination.reviewPendingRequests", "Review pending requests")}
+            <span className="material-symbols-outlined !text-base">arrow_forward</span>
+          </Link>
+        )}
       </div>
     );
   }
@@ -119,6 +161,14 @@ export default function ExaminationPanel({
               </p>
             </div>
           </div>
+
+          {examinationError && (
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-6">
+              <p className="text-red-800 dark:text-red-200">
+                {examinationError}
+              </p>
+            </div>
+          )}
 
           <button
             onClick={handleStartFormality}
