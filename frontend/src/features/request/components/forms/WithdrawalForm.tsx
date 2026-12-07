@@ -30,7 +30,7 @@ const WithdrawalForm: React.FC<WithdrawalFormProps> = ({
     resolver: zodResolver(withdrawalSchema),
     defaultValues: {
       reason: defaultValues?.reason || '',
-      effective_date: defaultValues?.effective_date || new Date().toISOString().split('T')[0],
+      effective_date: defaultValues?.effective_date || '',
     },
   });
 

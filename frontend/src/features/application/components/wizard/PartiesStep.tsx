@@ -1,9 +1,9 @@
-import React, { useState, useCallback } from 'react';
-import { useFieldArray, useFormContext } from 'react-hook-form';
+import React, { useState, useCallback, useEffect } from 'react';
+import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { FormInput, FormSelect } from '../forms';
 import { PartyType, AppType } from '../../types/enums';
-import type { PartiesFormData, PartyFormData } from '../../schemas/applicationSchemas';
+import type { ApplicantFormData, PartiesFormData, PartyFormData } from '../../schemas/applicationSchemas';
 import type { UserSearchResult } from '../../types/applicationTypes';
 import { applicationService } from '../../services/applicationService';
 
@@ -47,13 +47,27 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
     const { t } = useTranslation();
     const {
         register,
+        control,
         formState: { errors },
     } = useFormContext<PartiesFormData>();
     const [isExpanded, setIsExpanded] = useState(true);
 
+    const partyValue = useWatch({
+        control,
+        name: `${partyType}.${index}` as `applicants.${number}`,
+    });
+
     // Get field errors with proper typing
     const partyErrors = partyType === 'applicants' ? errors.applicants : errors.inventors;
     const fieldErrors = partyErrors?.[index];
+    const hasErrors = !!(fieldErrors && Object.keys(fieldErrors).length > 0);
+    const isApplicant = partyType === 'applicants';
+
+    useEffect(() => {
+        if (hasErrors) {
+            setIsExpanded(true);
+        }
+    }, [hasErrors]);
 
     const getPartyTypeLabel = () => {
         if (partyType === 'applicants') {
@@ -72,25 +86,48 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
         { value: 'OTHER', label: t('application.steps.parties.fields.idTypes.other') },
     ];
 
+    const displayName = partyValue?.name?.trim();
+    const displayEmail = partyValue?.email?.trim();
+
     return (
-        <div className="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className={`bg-white dark:bg-slate-800 rounded-lg border overflow-hidden ${hasErrors ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-slate-700'}`}>
             {/* Header */}
             <div
                 className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-700/50 cursor-pointer"
                 onClick={() => setIsExpanded(!isExpanded)}
             >
-                <div className="flex items-center">
-                    <span className="material-symbols-outlined text-slate-500 dark:text-slate-400 mr-2">
+                <div className="flex items-center min-w-0">
+                    <span className="material-symbols-outlined text-slate-500 dark:text-slate-400 mr-2 flex-shrink-0">
                         {isExpanded ? 'expand_less' : 'expand_more'}
                     </span>
-                    <span className="font-medium text-slate-900 dark:text-white">
-                        {getPartyTypeLabel()} #{index + 1}
-                        {index === 0 && partyType === 'applicants' && (
-                            <span className="ml-2 text-xs bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded">
-                                {t('application.steps.parties.primary')}
+                    <div className="min-w-0">
+                        <div className="flex items-center flex-wrap gap-2">
+                            <span className="font-medium text-slate-900 dark:text-white truncate">
+                                {displayName || `${getPartyTypeLabel()} #${index + 1}`}
                             </span>
+                            {displayName && (
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                    ({getPartyTypeLabel()} #{index + 1})
+                                </span>
+                            )}
+                            {index === 0 && partyType === 'applicants' && (
+                                <span className="text-xs bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded">
+                                    {t('application.steps.parties.primary')}
+                                </span>
+                            )}
+                            {hasErrors && (
+                                <span className="inline-flex items-center text-xs text-red-600 dark:text-red-400 font-medium">
+                                    <span className="material-symbols-outlined !text-sm mr-0.5">error</span>
+                                    {t('validation.incomplete', 'Incomplete')}
+                                </span>
+                            )}
+                        </div>
+                        {displayEmail && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                {displayEmail}
+                            </p>
                         )}
-                    </span>
+                    </div>
                 </div>
                 {canRemove && (
                     <button
@@ -99,7 +136,7 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
                             e.stopPropagation();
                             onRemove();
                         }}
-                        className="text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+                        className="text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors flex-shrink-0 ml-2"
                     >
                         <span className="material-symbols-outlined">delete</span>
                     </button>
@@ -144,7 +181,7 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
                             name={`${partyType}.${index}.email`}
                             type="email"
                             placeholder={t('application.steps.parties.fields.emailPlaceholder')}
-                            required
+                            required={isApplicant}
                             register={register(`${partyType}.${index}.email` as `applicants.${number}.email`)}
                             error={fieldErrors?.email}
                         />
@@ -154,7 +191,7 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
                             name={`${partyType}.${index}.phone`}
                             type="tel"
                             placeholder={t('application.steps.parties.fields.phonePlaceholder')}
-                            required
+                            required={isApplicant}
                             register={register(`${partyType}.${index}.phone` as `applicants.${number}.phone`)}
                             error={fieldErrors?.phone}
                         />
@@ -194,9 +231,15 @@ const PartyCard: React.FC<PartyCardProps> = ({ index, partyType, onRemove, canRe
 // User Search Component
 interface UserSearchProps {
     onSelect: (user: UserSearchResult) => void;
+    excludedUserIds?: number[];
+    excludedEmails?: string[];
 }
 
-const UserSearch: React.FC<UserSearchProps> = ({ onSelect }) => {
+const UserSearch: React.FC<UserSearchProps> = ({
+    onSelect,
+    excludedUserIds = [],
+    excludedEmails = [],
+}) => {
     const { t } = useTranslation();
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<UserSearchResult[]>([]);
@@ -212,7 +255,13 @@ const UserSearch: React.FC<UserSearchProps> = ({ onSelect }) => {
         setIsSearching(true);
         try {
             const response = await applicationService.searchUserByEmail(query);
-            setSearchResults(response.data || []);
+            const normalizedExcludedEmails = excludedEmails.map((e) => e.toLowerCase());
+            const filtered = (response.data || []).filter(
+                (u) =>
+                    !excludedUserIds.includes(u.id) &&
+                    !normalizedExcludedEmails.includes(u.email.toLowerCase())
+            );
+            setSearchResults(filtered);
             setShowResults(true);
         } catch (error) {
             console.error('User search failed:', error);
@@ -220,7 +269,7 @@ const UserSearch: React.FC<UserSearchProps> = ({ onSelect }) => {
         } finally {
             setIsSearching(false);
         }
-    }, []);
+    }, [excludedUserIds, excludedEmails]);
 
     const debouncedSearch = useDebounce(performSearch, 300);
 
@@ -293,14 +342,37 @@ const UserSearch: React.FC<UserSearchProps> = ({ onSelect }) => {
 
 interface PartiesStepProps {
     appType?: AppType;
+    applicantIsInventor?: boolean;
+    onToggleApplicantIsInventor?: (checked: boolean) => void;
 }
 
-const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
+const PartiesStep: React.FC<PartiesStepProps> = ({
+    appType,
+    applicantIsInventor = false,
+    onToggleApplicantIsInventor,
+}) => {
     const { t } = useTranslation();
-    const { control, formState: { errors } } = useFormContext<PartiesFormData>();
+    const { control, getValues, watch, formState: { errors } } = useFormContext<PartiesFormData>();
 
     // Use app_type from props (passed from parent wizard)
     const isIndustrialDesign = appType === AppType.INDUSTRIAL_DESIGN;
+
+    const watchedApplicants = watch('applicants') || [];
+    const watchedInventors = watch('inventors') || [];
+
+    const excludedApplicantIds = watchedApplicants
+        .map((p) => p.user_id)
+        .filter((id): id is number => typeof id === 'number');
+    const excludedApplicantEmails = watchedApplicants
+        .map((p) => p.email)
+        .filter((e): e is string => !!e);
+
+    const excludedInventorIds = watchedInventors
+        .map((p) => p.user_id)
+        .filter((id): id is number => typeof id === 'number');
+    const excludedInventorEmails = watchedInventors
+        .map((p) => p.email)
+        .filter((e): e is string => !!e);
 
     const {
         fields: applicantFields,
@@ -326,7 +398,7 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
     const canAddMoreApplicants = applicantFields.length < (MAX_ADDITIONAL_APPLICANTS + 1);
     const canAddMoreInventors = inventorFields.length < MAX_INVENTORS;
 
-    const defaultParty: PartyFormData = {
+    const defaultParty: ApplicantFormData = {
         party_type: PartyType.APPLICANT,
         name: '',
         address: '',
@@ -343,7 +415,7 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
     const handleUserSelect = (user: UserSearchResult) => {
         if (!canAddMoreApplicants) return;
 
-        const newApplicant: PartyFormData = {
+        const newApplicant: ApplicantFormData = {
             party_type: PartyType.APPLICANT,
             name: user.full_name,
             address: user.address || '',
@@ -382,6 +454,41 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
         appendInventor(newInventor);
     };
 
+    const handleToggleApplicantIsInventor = (checked: boolean) => {
+        const primary = getValues('applicants.0');
+        onToggleApplicantIsInventor?.(checked);
+
+        if (!primary) return;
+
+        const currentInventors = getValues('inventors') || [];
+        const matchIndex = currentInventors.findIndex((inv) => {
+            if (primary.user_id && inv.user_id === primary.user_id) return true;
+            if (primary.email && inv.email && inv.email.toLowerCase() === primary.email.toLowerCase()) return true;
+            return false;
+        });
+
+        if (checked) {
+            if (matchIndex === -1 && canAddMoreInventors) {
+                appendInventor({
+                    party_type: PartyType.INVENTOR,
+                    name: primary.name || '',
+                    address: primary.address || '',
+                    nationality: primary.nationality || 'Việt Nam',
+                    country_code: primary.country_code || 'VN',
+                    email: primary.email || '',
+                    phone: primary.phone || '',
+                    id_number: primary.id_number ?? null,
+                    id_type: primary.id_type ?? null,
+                    is_primary: false,
+                    share_percentage: null,
+                    user_id: primary.user_id ?? null,
+                });
+            }
+        } else if (matchIndex !== -1) {
+            removeInventor(matchIndex);
+        }
+    };
+
     const handleAddApplicant = () => {
         if (!canAddMoreApplicants) return;
         appendApplicant({ ...defaultParty, party_type: PartyType.APPLICANT });
@@ -402,8 +509,10 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
                     </div>
                 </div>
 
-                {errors.applicants?.message && (
-                    <p className="text-sm text-red-500 mb-4">{errors.applicants.message}</p>
+                {((errors.applicants as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.applicants?.message) && (
+                    <p className="text-sm text-red-500 mb-4">
+                        {(errors.applicants as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.applicants?.message}
+                    </p>
                 )}
 
                 {/* Primary Applicant (first one) */}
@@ -457,7 +566,11 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
                                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                                     {t('application.steps.parties.searchExistingUser')}
                                 </label>
-                                <UserSearch onSelect={handleUserSelect} />
+                                <UserSearch
+                                    onSelect={handleUserSelect}
+                                    excludedUserIds={excludedApplicantIds}
+                                    excludedEmails={excludedApplicantEmails}
+                                />
                             </div>
                         )}
 
@@ -517,8 +630,30 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
                     </div>
                 </div>
 
-                {errors.inventors?.message && (
-                    <p className="text-sm text-red-500 mb-4">{errors.inventors.message}</p>
+                {((errors.inventors as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.inventors?.message) && (
+                    <p className="text-sm text-red-500 mb-4">
+                        {(errors.inventors as { message?: string; root?: { message?: string } } | undefined)?.root?.message || errors.inventors?.message}
+                    </p>
+                )}
+
+                {/* Quick Option: Primary Applicant is also an Inventor/Author */}
+                {applicantFields.length > 0 && (
+                    <div className="mb-4 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800 rounded-lg">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={applicantIsInventor}
+                                onChange={(e) => handleToggleApplicantIsInventor(e.target.checked)}
+                                disabled={!applicantIsInventor && !canAddMoreInventors}
+                                className="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <span className="text-sm font-medium text-indigo-900 dark:text-indigo-200">
+                                {isIndustrialDesign
+                                    ? t('application.steps.parties.applicantIsAuthor', 'Primary Applicant is also an Author / Designer')
+                                    : t('application.steps.parties.applicantIsInventor', 'Primary Applicant is also an Inventor')}
+                            </span>
+                        </label>
+                    </div>
                 )}
 
                 {/* Inventor Search */}
@@ -527,7 +662,11 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
                         <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
                             {t('application.steps.parties.searchExistingUser')}
                         </label>
-                        <UserSearch onSelect={handleInventorSelect} />
+                        <UserSearch
+                            onSelect={handleInventorSelect}
+                            excludedUserIds={excludedInventorIds}
+                            excludedEmails={excludedInventorEmails}
+                        />
                     </div>
                 )}
 
@@ -537,7 +676,20 @@ const PartiesStep: React.FC<PartiesStepProps> = ({ appType }) => {
                             key={field.id}
                             index={index}
                             partyType="inventors"
-                            onRemove={() => removeInventor(index)}
+                            onRemove={() => {
+                                const primary = getValues('applicants.0');
+                                const removed = getValues(`inventors.${index}`);
+                                removeInventor(index);
+                                if (primary && removed) {
+                                    const matchesPrimary =
+                                        (primary.user_id && removed.user_id === primary.user_id) ||
+                                        (primary.email && removed.email && primary.email.toLowerCase() === removed.email.toLowerCase()) ||
+                                        (primary.name && removed.name && primary.name === removed.name && !removed.user_id);
+                                    if (matchesPrimary) {
+                                        onToggleApplicantIsInventor?.(false);
+                                    }
+                                }
+                            }}
                             canRemove={true}
                             isIndustrialDesign={isIndustrialDesign}
                         />

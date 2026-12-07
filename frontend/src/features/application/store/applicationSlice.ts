@@ -126,7 +126,9 @@ export const submitApplication = createAsyncThunk(
     async (id: number, { rejectWithValue }) => {
         try {
             const response = await applicationService.submitApplication(id);
-            return response.data;
+            return (response && typeof response === 'object' && 'data' in response && response.data)
+                ? response.data
+                : (response as unknown as import('../types/applicationTypes').Application);
         } catch (error: unknown) {
             const err = error as { response?: { data?: { message?: string } }; message?: string };
             return rejectWithValue(err.response?.data?.message || 'Không thể nộp đơn');
@@ -303,11 +305,23 @@ export const saveMetrics = createAsyncThunk(
     ) => {
         try {
             const response = await applicationService.saveMetrics(applicationId, data);
-            console.log("Response of metrics saving", response)
             return response;
         } catch (error: unknown) {
             const err = error as { response?: { data?: { message?: string } }; message?: string };
             return rejectWithValue(err.response?.data?.message || 'Failed to save metrics');
+        }
+    }
+);
+
+export const analyzeAttachments = createAsyncThunk(
+    'application/analyzeAttachments',
+    async (applicationId: number, { rejectWithValue }) => {
+        try {
+            const response = await applicationService.analyzeAttachments(applicationId);
+            return response;
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } }; message?: string };
+            return rejectWithValue(err.response?.data?.message || 'Failed to analyze attachments');
         }
     }
 );
@@ -517,7 +531,10 @@ export const applicationSlice = createSlice({
                 state.attachments = action.payload;
             })
             .addCase(uploadAttachment.fulfilled, (state, action) => {
-                state.attachments.push(action.payload);
+                state.attachments = [
+                    ...state.attachments.filter((a) => a.attachment_type !== action.payload.attachment_type),
+                    action.payload,
+                ];
             })
             .addCase(deleteAttachment.fulfilled, (state, action) => {
                 state.attachments = state.attachments.filter(a => a.id !== action.payload);
@@ -544,6 +561,18 @@ export const applicationSlice = createSlice({
             .addCase(saveMetrics.fulfilled, (state, action) => {
                 if (state.currentApplication) {
                     state.currentApplication.metrics = action.payload;
+                    if (state.currentApplication.status === 'DRAFT') {
+                        // Force fresh quote preview in Step 4 after metrics change
+                        state.feeQuotes = [];
+                    }
+                }
+            })
+            .addCase(analyzeAttachments.fulfilled, (state, action) => {
+                if (state.currentApplication && action.payload.application_metrics) {
+                    state.currentApplication.metrics = action.payload.application_metrics;
+                    if (state.currentApplication.status === 'DRAFT') {
+                        state.feeQuotes = [];
+                    }
                 }
             });
     },

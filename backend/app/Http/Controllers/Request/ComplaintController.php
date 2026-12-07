@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Request;
 use App\Enums\ComplaintResolution;
 use App\Enums\RequestType;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ApplicationRequestResource;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
 use App\Services\Request\ComplaintService;
@@ -30,12 +31,12 @@ class ComplaintController extends Controller
 
         $complaints = $application->requests()
             ->where('type', RequestType::COMPLAINT)
-            ->with(['complaint', 'feeQuote'])
+            ->with(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments'])
             ->orderBy('created_at', 'desc')
             ->get();
 
         return response()->json([
-            'data' => $complaints,
+            'data' => ApplicationRequestResource::collection($complaints),
             'remaining_complaints' => $this->complaintService->getRemainingComplaints($application),
         ]);
     }
@@ -59,7 +60,7 @@ class ComplaintController extends Controller
         );
 
         return response()->json([
-            'data' => $complaintRequest,
+            'data' => new ApplicationRequestResource($complaintRequest),
             'message' => 'Complaint created successfully.',
         ], 201);
     }
@@ -69,13 +70,14 @@ class ComplaintController extends Controller
      */
     public function show(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments'])
+        $request = ApplicationRequest::with(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::COMPLAINT)
             ->findOrFail($requestId);
 
         $this->authorize('view', $request->application);
 
-        return response()->json(['data' => $request]);
+        return response()->json(['data' => new ApplicationRequestResource($request)]);
     }
 
     /**
@@ -83,7 +85,7 @@ class ComplaintController extends Controller
      */
     public function update(Request $request, int $requestId): JsonResponse
     {
-        $complaintRequest = ApplicationRequest::with(['application', 'complaint'])
+        $complaintRequest = ApplicationRequest::with(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments'])
             ->where('type', RequestType::COMPLAINT)
             ->findOrFail($requestId);
 
@@ -104,7 +106,7 @@ class ComplaintController extends Controller
         ]);
 
         return response()->json([
-            'data' => $complaintRequest->load('complaint'),
+            'data' => new ApplicationRequestResource($complaintRequest->fresh(['application', 'creator', 'complaint', 'feeQuote', 'feeQuote.lines', 'attachments'])),
             'message' => 'Complaint updated successfully.',
         ]);
     }
@@ -114,7 +116,8 @@ class ComplaintController extends Controller
      */
     public function destroy(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with('application')
+        $request = ApplicationRequest::with(['application', 'complaint', 'feeQuote'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::COMPLAINT)
             ->findOrFail($requestId);
 
@@ -132,7 +135,8 @@ class ComplaintController extends Controller
      */
     public function submit(int $applicationId, int $requestId): JsonResponse
     {
-        $request = ApplicationRequest::with(['application', 'complaint'])
+        $request = ApplicationRequest::with(['application', 'complaint', 'feeQuote', 'feeQuote.lines'])
+            ->where('application_id', $applicationId)
             ->where('type', RequestType::COMPLAINT)
             ->findOrFail($requestId);
 
@@ -144,10 +148,10 @@ class ComplaintController extends Controller
             ], 400);
         }
 
-        $request->update(['status' => \App\Enums\RequestStatus::SUBMITTED]);
+        $submitted = $this->complaintService->submitRequest($request);
 
         return response()->json([
-            'data' => $request,
+            'data' => new ApplicationRequestResource($submitted),
             'message' => 'Complaint submitted successfully.',
         ]);
     }

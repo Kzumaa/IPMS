@@ -12,12 +12,14 @@ return new class extends Migration
      */
     public function up(): void
     {
-        DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
-        DB::statement("ALTER TABLE applications ADD CONSTRAINT chk_applications_status
-            CHECK (status IN ('DRAFT','SUBMITTED','FORMALITY_EXAM','FORMALITY_PASSED',
-                             'PUBLISHED','SUB_EXAM_REQ','SUB_EXAM','GRANTED','DECLINED',
-                             'WITHDRAWN','UNDER_AMENDMENT','WAITING_RESPONSE','TERMINATED',
-                             'COMPLAINING','CHECKING_COMPLAINT'))");
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
+            DB::statement("ALTER TABLE applications ADD CONSTRAINT chk_applications_status
+                CHECK (status IN ('DRAFT','SUBMITTED','FORMALITY_EXAM','FORMALITY_PASSED',
+                                 'PUBLISHED','SUB_EXAM_REQ','SUB_EXAM','GRANTED','DECLINED',
+                                 'WITHDRAWN','UNDER_AMENDMENT','WAITING_RESPONSE','TERMINATED',
+                                 'COMPLAINING','CHECKING_COMPLAINT'))");
+        }
     }
 
     /**
@@ -25,11 +27,13 @@ return new class extends Migration
      */
     public function down(): void
     {
-        DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
-        DB::statement("ALTER TABLE applications ADD CONSTRAINT chk_applications_status
-            CHECK (status IN ('DRAFT','SUBMITTED','FORMALITY_EXAM','FORMALITY_PASSED',
-                             'PUBLISHED','SUB_EXAM_REQ','SUB_EXAM','GRANTED','DECLINED',
-                             'WITHDRAWN','WAITING_RESPONSE','TERMINATED',
-                             'COMPLAINING','CHECKING_COMPLAINT'))");
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
+            DB::statement("ALTER TABLE applications ADD CONSTRAINT chk_applications_status
+                CHECK (status IN ('DRAFT','SUBMITTED','FORMALITY_EXAM','FORMALITY_PASSED',
+                                 'PUBLISHED','SUB_EXAM_REQ','SUB_EXAM','GRANTED','DECLINED',
+                                 'WITHDRAWN','WAITING_RESPONSE','TERMINATED',
+                                 'COMPLAINING','CHECKING_COMPLAINT'))");
+        }
     }
 };

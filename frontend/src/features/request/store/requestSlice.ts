@@ -1102,7 +1102,30 @@ export const requestSlice = createSlice({
       .addCase(submitWithdrawal.rejected, (state, action) => {
         state.submitting = false;
         state.error = action.payload as string;
-      });
+      })
+      // Catch-all pending/rejected matchers for uniform loading and error tracking across request types
+      .addMatcher(
+        (action): action is { type: string } =>
+          typeof action.type === 'string' &&
+          action.type.startsWith('request/') &&
+          action.type.endsWith('/pending') &&
+          !action.type.includes('/submit'),
+        (state) => {
+          state.loading = true;
+          state.error = null;
+        }
+      )
+      .addMatcher(
+        (action): action is { type: string; payload?: unknown } =>
+          typeof action.type === 'string' &&
+          action.type.startsWith('request/') &&
+          action.type.endsWith('/rejected'),
+        (state, action) => {
+          state.loading = false;
+          state.submitting = false;
+          state.error = (action.payload as string) || state.error || 'Request failed';
+        }
+      );
   },
 });
 

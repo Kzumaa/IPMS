@@ -37,7 +37,10 @@ class ApplicantSeeder extends Seeder
         //     'is_org' => true,
         // ];
 
-        DB::table('users')->insert([$applicant1]);
+        DB::table('users')->updateOrInsert(
+            ['email' => $applicant1['email']],
+            $applicant1
+        );
 
         $this->command->info('Applicant users created successfully!');
         $this->command->info('Individual: applicant@example.com / password');

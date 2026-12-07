@@ -8,6 +8,7 @@ use App\Enums\ApplicationStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
 use App\Models\ApplicationRequest;
+use App\Models\MaintenanceSchedule;
 use App\Models\RequestTermination;
 use App\Repositories\Request\ApplicationRequestRepositoryInterface;
 use Carbon\Carbon;
@@ -81,6 +82,23 @@ class TerminationService extends BaseRequestService
 
         // Update application status to TERMINATED
         $application->update(['status' => ApplicationStatus::TERMINATED]);
+
+        // Cancel active protection title & unpaid maintenance schedules
+        if ($title = $application->protectionTitle) {
+            $title->update(['status' => 'CANCELLED']);
+            MaintenanceSchedule::where('protection_title_id', $title->id)
+                ->whereIn('status', ['PENDING', 'OVERDUE'])
+                ->update(['status' => 'CANCELLED']);
+        }
+
+        // End active licensee relationships
+        $today = now()->toDateString();
+        $application->parties()
+            ->where('role', 'LICENSEE')
+            ->where(function ($q) use ($today) {
+                $q->whereNull('valid_to')->orWhere('valid_to', '>', $today);
+            })
+            ->update(['valid_to' => $today]);
     }
 
     /**

@@ -64,9 +64,9 @@ class FileMetricService
                 'metrics' => []
             ];
         } finally {
-            // Cleanup temp file if it was downloaded
-            if ($file->storage !== 'local' && file_exists($path)) {
-                // unlink($path); // Keep it for now or manage temp files properly
+            // Cleanup temp file if it was downloaded from object storage
+            if ($file->storage !== 'local' && !empty($path) && file_exists($path)) {
+                @unlink($path);
             }
         }
     }
@@ -80,6 +80,12 @@ class FileMetricService
             case 'DESCRIPTION':
                 if (isset($fileMetrics['page_count'])) {
                     $updates['description_pages'] = $fileMetrics['page_count'];
+                }
+                break;
+
+            case 'ABSTRACT':
+                if (isset($fileMetrics['page_count'])) {
+                    $updates['abstract_pages'] = $fileMetrics['page_count'];
                 }
                 break;
             

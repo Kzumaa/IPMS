@@ -20,12 +20,14 @@ import {
     addParty,
     updateParty,
     deleteParty,
+    saveMetrics,
+    analyzeAttachments,
     setFormStep,
 } from '../store/applicationSlice';
 import { basicInfoSchema, getPartiesSchema } from '../schemas/applicationSchemas';
 import type { BasicInfoFormData, PartiesFormData } from '../schemas/applicationSchemas';
-import { PartyType, AttachmentType } from '../types/enums';
-import type { Application, CreatePartyDTO } from '../types/applicationTypes';
+import { AppType, PartyType, AttachmentType } from '../types/enums';
+import type { Application, ApplicationMetric, ApplicationParty, CreatePartyDTO, PriorityKind } from '../types/applicationTypes';
 
 interface ApplicationFormWizardProps {
     applicationId?: number;
@@ -53,8 +55,32 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
 
     const [currentStep, setCurrentStep] = useState(formStep || 1);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [applicantIsInventor, setApplicantIsInventor] = useState<boolean>(
+        initialData?.applicant_is_inventor ?? false
+    );
+    const [metricsState, setMetricsState] = useState<Partial<ApplicationMetric>>(
+        initialData?.metrics || {}
+    );
+    const [metricsSaved, setMetricsSaved] = useState<boolean>(false);
+    const [savingMetrics, setSavingMetrics] = useState<boolean>(false);
+    const [analyzingPdfs, setAnalyzingPdfs] = useState<boolean>(false);
+    const [metricsError, setMetricsError] = useState<string | null>(null);
+    const [analyzeWarning, setAnalyzeWarning] = useState<string | null>(null);
+    const [step3Errors, setStep3Errors] = useState<string[]>([]);
 
-    // Create default applicant from logged-in user data
+    const areRequiredMetricsPopulated = (m: Partial<ApplicationMetric> | null | undefined, type?: AppType): boolean => {
+        if (!m) return false;
+        if (type === AppType.INDUSTRIAL_DESIGN) {
+            return (m.id_variants ?? 0) >= 1 && (m.id_images_per_variant ?? 0) >= 1;
+        }
+        const desc = m.description_pages ?? 0;
+        const abs = m.abstract_pages ?? 0;
+        const indep = m.claims_independent ?? 0;
+        const total = m.claims_total ?? 0;
+        return desc >= 1 && abs >= 1 && indep >= 1 && total >= 1 && indep <= total;
+    };
+
+    // Create default applicant from logged-in user data (preserving user_id for ownership actions)
     const defaultApplicantFromUser = useMemo(() => ({
         party_type: PartyType.APPLICANT,
         name: user?.is_org ? (user?.org_name || '') : (user?.full_name || ''),
@@ -67,6 +93,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         id_type: user?.citizen_id ? 'CCCD' : null,
         is_primary: true,
         share_percentage: null,
+        user_id: user?.id ?? null,
     }), [user]);
 
     // Form methods for each step
@@ -96,11 +123,13 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                 }))
                 : [],
             // Populate classification from backend arrays if available
-            ipc_classification: initialData?.ipc_classes?.[0]?.ipc_code || initialData?.ipc_classification || '',
+            ipc_classification: initialData?.ipc_classes?.[0]?.ipc_code || '',
             locarno_classification: initialData?.locarno_classes?.[0]
-                ? `${initialData.locarno_classes[0].class_no}-${initialData.locarno_classes[0].subclass_no}`
-                : (initialData?.locarno_classification || ''),
-            field_of_use: initialData?.locarno_classes?.[0]?.field_of_use || initialData?.field_of_use || '',
+                ? (initialData.locarno_classes[0].subclass_no
+                    ? `${initialData.locarno_classes[0].class_no}-${initialData.locarno_classes[0].subclass_no}`
+                    : initialData.locarno_classes[0].class_no)
+                : '',
+            field_of_use: initialData?.locarno_classes?.[0]?.field_of_use || '',
 
             // Populate SNTC info (State Budget Task)
             is_state_budget_task: !!(initialData?.sntc_info?.agency_name || initialData?.sntc_info?.project_name || initialData?.sntc_info?.project_code),
@@ -130,6 +159,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                         id_type: p.id_type || null,
                         is_primary: p.is_primary ?? false,
                         share_percentage: p.share_percentage || null,
+                        user_id: p.user_id ?? (p.is_primary ? (user?.id ?? null) : null),
                     }))
                 : [defaultApplicantFromUser],
             inventors: parties.filter(p => p.party_type === 'INVENTOR').map(p => ({
@@ -145,6 +175,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                 id_type: p.id_type || null,
                 is_primary: p.is_primary ?? false,
                 share_percentage: p.share_percentage || null,
+                user_id: p.user_id ?? null,
             })),
         },
     });
@@ -154,7 +185,294 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         dispatch(setFormStep(currentStep));
     }, [currentStep, dispatch]);
 
+    // Sync controlled metrics from currentApplication.metrics
+    useEffect(() => {
+        if (currentApplication?.metrics) {
+            setMetricsState(currentApplication.metrics);
+            setMetricsSaved(areRequiredMetricsPopulated(currentApplication.metrics, currentApplication.app_type));
+        }
+    }, [currentApplication?.metrics, currentApplication?.app_type]);
+
+    // Suggest drawings count when DRAWINGS attachments are added
+    useEffect(() => {
+        const drawingsCount = attachments.filter((att) => att.attachment_type === AttachmentType.DRAWINGS).length;
+        if (drawingsCount > 0) {
+            setMetricsState((prev) => ({
+                ...prev,
+                drawings_images: prev.drawings_images ?? drawingsCount,
+            }));
+        }
+    }, [attachments]);
+
+    // Clear Step 3 banner once attachments or metrics change
+    useEffect(() => {
+        if (step3Errors.length > 0) {
+            setStep3Errors([]);
+        }
+    }, [attachments.length, metricsState]);
+
+    const handleMetricChange = (field: keyof ApplicationMetric, value: number | boolean | null | undefined) => {
+        setMetricsError(null);
+        setMetricsState((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+        setMetricsSaved(false);
+    };
+
+    const handleSaveMetrics = async (): Promise<boolean> => {
+        if (!currentApplication?.id) return false;
+        setMetricsError(null);
+        setSavingMetrics(true);
+        try {
+            const basicInfo = basicInfoMethods.getValues();
+            const hasPriority = !!(
+                basicInfo.has_priority_claim ||
+                (basicInfo.priority_claims && basicInfo.priority_claims.length > 0) ||
+                basicInfo.priority_number ||
+                basicInfo.priority_date
+            );
+            const payload: Partial<ApplicationMetric> = {
+                ...metricsState,
+                has_priority: hasPriority,
+                priority_count: hasPriority ? (basicInfo.priority_claims?.length || metricsState.priority_count || 1) : 0,
+            };
+            const saved = await dispatch(
+                saveMetrics({ applicationId: currentApplication.id, data: payload })
+            ).unwrap();
+            setMetricsState(saved);
+            setMetricsSaved(areRequiredMetricsPopulated(saved, currentApplication.app_type));
+            return true;
+        } catch (err: unknown) {
+            const msg = typeof err === 'string' ? err : (err as { message?: string })?.message || 'Failed to save metrics';
+            setMetricsError(msg);
+            return false;
+        } finally {
+            setSavingMetrics(false);
+        }
+    };
+
+    const handleAnalyzePdfs = async () => {
+        if (!currentApplication?.id) return;
+        setMetricsError(null);
+        setAnalyzeWarning(null);
+        setAnalyzingPdfs(true);
+        try {
+            const result = await dispatch(analyzeAttachments(currentApplication.id)).unwrap();
+            if (result.application_metrics) {
+                setMetricsState(result.application_metrics);
+                setMetricsSaved(areRequiredMetricsPopulated(result.application_metrics, currentApplication.app_type));
+            }
+            if (result.warning) {
+                setAnalyzeWarning(result.warning);
+            }
+        } catch (err: unknown) {
+            const msg = typeof err === 'string' ? err : (err as { message?: string })?.message || 'Failed to analyze PDFs';
+            setMetricsError(msg);
+        } finally {
+            setAnalyzingPdfs(false);
+        }
+    };
+
     // Note: cleanup is handled by NewApplicationPage on unmount
+
+    const buildBasicInfoPayload = (data: BasicInfoFormData) => {
+        // Transform classification strings to arrays for backend
+        const isDesign = data.app_type === AppType.INDUSTRIAL_DESIGN;
+        let ipcClasses: Array<{ ipc_code: string }> | undefined = isDesign ? undefined : [];
+        let locarnoClasses: Array<{ class_no: string; subclass_no?: string; field_of_use?: string }> | undefined = isDesign ? [] : undefined;
+
+        if (!isDesign && data.ipc_classification?.trim()) {
+            ipcClasses = [{ ipc_code: data.ipc_classification.trim() }];
+        }
+
+        if (isDesign && data.locarno_classification?.trim()) {
+            const parts = data.locarno_classification.trim().split('-');
+            if (parts.length >= 1 && parts[0]) {
+                locarnoClasses = [{
+                    class_no: parts[0],
+                    subclass_no: parts[1] || undefined,
+                    field_of_use: data.field_of_use || undefined,
+                }];
+            }
+        }
+
+        return {
+            ...data,
+            applicant_is_inventor: applicantIsInventor,
+            priority_claims: data.has_priority_claim ? (data.priority_claims || []) : [],
+            pct_number: data.pct_number || undefined,
+            pct_filing_date: data.pct_filing_date || undefined,
+            pct_publication_date: data.pct_publication_date || undefined,
+            priority_date: data.priority_date || undefined,
+            priority_number: data.priority_number || undefined,
+            priority_country: data.priority_country || undefined,
+            ipc_classes: ipcClasses,
+            locarno_classes: locarnoClasses,
+        };
+    };
+
+    const validateStep3 = (): string[] => {
+        const errorsList: string[] = [];
+        const basicInfo = basicInfoMethods.getValues();
+        const appType = basicInfo.app_type || currentApplication?.app_type;
+        const uploadedTypes = new Set(attachments.map((att) => att.attachment_type));
+        const hasPriority = !!(
+            basicInfo.has_priority_claim ||
+            (basicInfo.priority_claims && basicInfo.priority_claims.length > 0) ||
+            basicInfo.priority_number ||
+            basicInfo.priority_date
+        );
+
+        if (appType === AppType.INDUSTRIAL_DESIGN) {
+            if (!uploadedTypes.has(AttachmentType.ID_DESCRIPTION)) {
+                errorsList.push(t('application.steps.review.validation.missingIdDescription'));
+            }
+            if (!uploadedTypes.has(AttachmentType.ID_PHOTOS_SET)) {
+                errorsList.push(t('application.steps.review.validation.missingIdPhotos'));
+            }
+            if ((metricsState.id_variants ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.variantsRequired', 'Number of variants must be at least 1.'));
+            }
+            if ((metricsState.id_images_per_variant ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.imagesPerVariantRequired', 'Images per variant must be at least 1.'));
+            }
+        } else {
+            if (!uploadedTypes.has(AttachmentType.DESCRIPTION)) {
+                errorsList.push(t('application.steps.review.validation.missingSpecification'));
+            }
+            if (!uploadedTypes.has(AttachmentType.CLAIMS)) {
+                errorsList.push(t('application.steps.review.validation.missingClaims'));
+            }
+            if (!uploadedTypes.has(AttachmentType.ABSTRACT)) {
+                errorsList.push(t('application.steps.review.validation.missingAbstract'));
+            }
+            if ((metricsState.description_pages ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.descriptionPagesRequired', 'Description pages must be at least 1.'));
+            }
+            if ((metricsState.abstract_pages ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.abstractPagesRequired', 'Abstract pages must be at least 1.'));
+            }
+            if ((metricsState.claims_independent ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.independentClaimsRequired', 'Independent claims must be at least 1.'));
+            }
+            if ((metricsState.claims_total ?? 0) < 1) {
+                errorsList.push(t('application.steps.attachments.validation.totalClaimsRequired', 'Total claims must be at least 1.'));
+            }
+            if (
+                (metricsState.claims_total ?? 0) > 0 &&
+                (metricsState.claims_independent ?? 0) > (metricsState.claims_total ?? 0)
+            ) {
+                errorsList.push(t('application.steps.attachments.validation.claimsOrder', 'Independent claims cannot exceed total claims.'));
+            }
+        }
+
+        if (hasPriority && !uploadedTypes.has(AttachmentType.PRIORITY_DOC)) {
+            errorsList.push(t('application.steps.review.validation.missingPriorityDoc'));
+        }
+
+        return errorsList;
+    };
+
+    const savePartiesStep = async (): Promise<boolean> => {
+        const isValid = await partiesMethods.trigger();
+        if (!isValid) return false;
+        if (!currentApplication?.id) return true;
+
+        // Save parties - sync with backend (create, update, delete)
+        const formData = partiesMethods.getValues();
+
+        // Ensure first applicant has is_primary: true and user_id, others have is_primary: false
+        const applicantsWithPrimary = formData.applicants.map((p, index) => ({
+            ...p,
+            party_type: PartyType.APPLICANT,
+            is_primary: index === 0,
+            user_id: index === 0 ? (p.user_id ?? user?.id ?? null) : (p.user_id ?? null),
+        }));
+
+        const allFormParties = [
+            ...applicantsWithPrimary,
+            ...(formData.inventors || []).map(p => ({
+                ...p,
+                party_type: PartyType.INVENTOR,
+                is_primary: false,
+                user_id: p.user_id ?? null,
+            })),
+        ];
+
+        // Get IDs of parties currently in the form
+        const formPartyIds = allFormParties
+            .map(p => (p as { id?: number }).id)
+            .filter((id): id is number => id !== undefined);
+
+        // Delete parties that exist in Redux but not in form (user removed them)
+        const partiesToDelete = parties.filter(p => p.id && !formPartyIds.includes(p.id));
+        for (const party of partiesToDelete) {
+            const result = await dispatch(deleteParty({
+                applicationId: currentApplication.id,
+                partyId: party.id,
+            }));
+            if (deleteParty.rejected.match(result)) {
+                return false;
+            }
+        }
+
+        const savedParties: ApplicationParty[] = [];
+
+        // Create or update parties and capture returned DB IDs
+        for (const party of allFormParties) {
+            const partyWithId = party as { id?: number } & typeof party;
+            if (partyWithId.id) {
+                const result = await dispatch(updateParty({
+                    applicationId: currentApplication.id,
+                    partyId: partyWithId.id,
+                    data: party as CreatePartyDTO,
+                }));
+                if (updateParty.rejected.match(result)) {
+                    return false;
+                }
+                savedParties.push(result.payload as ApplicationParty);
+            } else {
+                const result = await dispatch(addParty({
+                    applicationId: currentApplication.id,
+                    data: party as CreatePartyDTO,
+                }));
+                if (addParty.rejected.match(result)) {
+                    return false;
+                }
+                savedParties.push(result.payload as ApplicationParty);
+            }
+        }
+
+        // Sync saved IDs back to form so Back -> Next does not duplicate/recreate parties
+        const mapSavedToForm = (p: ApplicationParty) => ({
+            id: p.id,
+            party_type: p.party_type,
+            name: p.name,
+            address: p.address,
+            nationality: p.nationality || 'Việt Nam',
+            country_code: p.country_code || 'VN',
+            email: p.email || '',
+            phone: p.phone || '',
+            id_number: p.id_number || null,
+            id_type: p.id_type || null,
+            is_primary: p.is_primary ?? false,
+            share_percentage: p.share_percentage || null,
+            user_id: p.user_id ?? null,
+        });
+        partiesMethods.reset({
+            applicants: savedParties.filter((p) => p.party_type === PartyType.APPLICANT).map(mapSavedToForm),
+            inventors: savedParties.filter((p) => p.party_type === PartyType.INVENTOR).map(mapSavedToForm),
+        });
+
+        // Persist applicant_is_inventor flag on the application
+        await dispatch(updateApplication({
+            id: currentApplication.id,
+            data: { applicant_is_inventor: applicantIsInventor },
+        }));
+
+        return true;
+    };
 
     const handleNext = async () => {
         let isValid = false;
@@ -164,39 +482,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
             case 1:
                 isValid = await basicInfoMethods.trigger();
                 if (isValid) {
-                    const data = basicInfoMethods.getValues();
-
-                    // Transform classification strings to arrays for backend
-                    let ipcClasses = undefined;
-                    let locarnoClasses = undefined;
-
-                    if (data.ipc_classification) {
-                        ipcClasses = [{ ipc_code: data.ipc_classification }];
-                    }
-
-                    if (data.locarno_classification) {
-                        const parts = data.locarno_classification.split('-');
-                        if (parts.length >= 2) {
-                            locarnoClasses = [{
-                                class_no: parts[0],
-                                subclass_no: parts[1],
-                                field_of_use: data.field_of_use
-                            }];
-                        }
-                    }
-
-                    // Convert null to undefined for API compatibility
-                    const cleanData = {
-                        ...data,
-                        pct_number: data.pct_number || undefined,
-                        pct_filing_date: data.pct_filing_date || undefined,
-                        pct_publication_date: data.pct_publication_date || undefined,
-                        priority_date: data.priority_date || undefined,
-                        priority_number: data.priority_number || undefined,
-                        priority_country: data.priority_country || undefined,
-                        ipc_classes: ipcClasses,
-                        locarno_classes: locarnoClasses,
-                    };
+                    const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
                     if (currentApplication?.id) {
                         const result = await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
                         hasApiError = updateApplication.rejected.match(result);
@@ -206,81 +492,29 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                     }
                 }
                 break;
-            case 2:
-                isValid = await partiesMethods.trigger();
-                if (isValid && currentApplication?.id) {
-                    // Save parties - sync with backend (create, update, delete)
-                    const formData = partiesMethods.getValues();
-
-                    // Ensure first applicant has is_primary: true, others have false
-                    const applicantsWithPrimary = formData.applicants.map((p, index) => ({
-                        ...p,
-                        party_type: PartyType.APPLICANT,
-                        is_primary: index === 0, // First applicant is always primary
-                    }));
-
-                    const allFormParties = [
-                        ...applicantsWithPrimary,
-                        ...(formData.inventors || []).map(p => ({ ...p, party_type: PartyType.INVENTOR, is_primary: false })),
-                    ];
-
-                    // Get IDs of parties currently in the form
-                    const formPartyIds = allFormParties
-                        .map(p => (p as { id?: number }).id)
-                        .filter((id): id is number => id !== undefined);
-
-                    // Delete parties that exist in Redux but not in form (user removed them)
-                    const partiesToDelete = parties.filter(p => p.id && !formPartyIds.includes(p.id));
-                    for (const party of partiesToDelete) {
-                        const result = await dispatch(deleteParty({
-                            applicationId: currentApplication.id,
-                            partyId: party.id,
-                        }));
-                        if (deleteParty.rejected.match(result)) {
-                            hasApiError = true;
-                            break;
-                        }
-                    }
-
-                    if (hasApiError) break;
-
-                    // Create or update parties
-                    for (const party of allFormParties) {
-                        const partyWithId = party as { id?: number } & typeof party;
-                        if (partyWithId.id) {
-                            // Update existing party
-                            const result = await dispatch(updateParty({
-                                applicationId: currentApplication.id,
-                                partyId: partyWithId.id,
-                                data: party as CreatePartyDTO,
-                            }));
-                            if (updateParty.rejected.match(result)) {
-                                hasApiError = true;
-                                break;
-                            }
-                        } else {
-                            // Create new party
-                            const result = await dispatch(addParty({
-                                applicationId: currentApplication.id,
-                                data: party as CreatePartyDTO,
-                            }));
-                            if (addParty.rejected.match(result)) {
-                                hasApiError = true;
-                                break;
-                            }
-                        }
-                    }
-                }
+            case 2: {
+                const saved = await savePartiesStep();
+                isValid = saved;
+                hasApiError = !saved;
                 break;
-            case 3:
-                // Check if metrics have been saved (required for fee calculation)
-                if (!currentApplication?.metrics) {
-                    alert(t('application.steps.attachments.metricsMustBeSaved'));
+            }
+            case 3: {
+                const errorsList = validateStep3();
+                if (errorsList.length > 0) {
+                    setStep3Errors(errorsList);
                     isValid = false;
                 } else {
-                    isValid = true;
+                    setStep3Errors([]);
+                    if (!metricsSaved) {
+                        const savedOk = await handleSaveMetrics();
+                        isValid = savedOk;
+                        hasApiError = !savedOk;
+                    } else {
+                        isValid = true;
+                    }
                 }
                 break;
+            }
             default:
                 isValid = true;
         }
@@ -308,7 +542,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         await dispatch(uploadAttachment({
             applicationId: currentApplication.id,
             data: { file, attachment_type: type, description },
-        }));
+        })).unwrap();
     };
 
     const handleDeleteAttachment = async (attachmentId: number) => {
@@ -317,7 +551,7 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
         await dispatch(deleteAttachment({
             applicationId: currentApplication.id,
             attachmentId,
-        }));
+        })).unwrap();
     };
 
     const handleSubmit = async () => {
@@ -337,23 +571,21 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
     const handleSaveDraft = async () => {
         if (currentStep === 1) {
             const isValid = await basicInfoMethods.trigger();
-            if (isValid) {
-                const data = basicInfoMethods.getValues();
-                const cleanData = {
-                    ...data,
-                    pct_number: data.pct_number || undefined,
-                    pct_filing_date: data.pct_filing_date || undefined,
-                    pct_publication_date: data.pct_publication_date || undefined,
-                    priority_date: data.priority_date || undefined,
-                    priority_number: data.priority_number || undefined,
-                    priority_country: data.priority_country || undefined,
-                };
-                if (currentApplication?.id) {
-                    await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
-                } else {
-                    await dispatch(createApplication(cleanData));
-                }
+            if (!isValid) return;
+            const cleanData = buildBasicInfoPayload(basicInfoMethods.getValues());
+            if (currentApplication?.id) {
+                const result = await dispatch(updateApplication({ id: currentApplication.id, data: cleanData }));
+                if (updateApplication.rejected.match(result)) return;
+            } else {
+                const result = await dispatch(createApplication(cleanData));
+                if (createApplication.rejected.match(result)) return;
             }
+        } else if (currentStep === 2) {
+            const saved = await savePartiesStep();
+            if (!saved) return;
+        } else if (currentStep === 3 && currentApplication?.id) {
+            const savedMetrics = await handleSaveMetrics();
+            if (!savedMetrics) return;
         }
 
         navigate('/app/applications');
@@ -370,13 +602,26 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
             case 2:
                 return (
                     <FormProvider {...partiesMethods}>
-                        <PartiesStep />
+                        <PartiesStep
+                            appType={basicInfoMethods.watch('app_type')}
+                            applicantIsInventor={applicantIsInventor}
+                            onToggleApplicantIsInventor={setApplicantIsInventor}
+                        />
                     </FormProvider>
                 );
             case 3: {
                 // Get contextual info for conditional document requirements
                 const basicInfo = basicInfoMethods.getValues();
-                const hasPriorityClaim = !!(basicInfo.priority_number || basicInfo.priority_date);
+                const hasPriorityClaim = !!(
+                    basicInfo.has_priority_claim ||
+                    (basicInfo.priority_claims && basicInfo.priority_claims.length > 0) ||
+                    basicInfo.priority_number ||
+                    basicInfo.priority_date
+                );
+                const isDesign = basicInfo.app_type === AppType.INDUSTRIAL_DESIGN;
+                const userClassificationCount = isDesign
+                    ? (basicInfo.locarno_classification?.trim() ? 1 : (currentApplication?.locarno_classes?.length || 0))
+                    : (basicInfo.ipc_classification?.trim() ? 1 : (currentApplication?.ipc_classes?.length || 0));
 
                 return (
                     <AttachmentsStep
@@ -388,17 +633,29 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                         hasPriorityClaim={hasPriorityClaim}
                         appType={basicInfo.app_type}
                         applicationId={currentApplication?.id}
-                        existingMetrics={currentApplication?.metrics}
+                        metrics={metricsState}
+                        onMetricChange={handleMetricChange}
+                        onSaveMetrics={async () => { await handleSaveMetrics(); }}
+                        onAnalyzePdfs={handleAnalyzePdfs}
+                        metricsSaved={metricsSaved}
+                        savingMetrics={savingMetrics}
+                        analyzingPdfs={analyzingPdfs}
+                        metricsError={metricsError}
+                        analyzeWarning={analyzeWarning}
+                        stepValidationErrors={step3Errors}
+                        userClassificationCount={userClassificationCount}
                     />
                 );
             }
             case 4: {
+                const basicValues = basicInfoMethods.getValues();
                 const reviewApplication = {
                     ...currentApplication,
-                    ...basicInfoMethods.getValues(),
+                    ...basicValues,
+                    priority_claims: basicValues.has_priority_claim
+                        ? (basicValues.priority_claims || currentApplication?.priority_claims)
+                        : [],
                 };
-                console.log('[ApplicationFormWizard] ReviewStep - currentApplication.metrics:', currentApplication?.metrics);
-                console.log('[ApplicationFormWizard] ReviewStep - reviewApplication.metrics:', reviewApplication.metrics);
                 return (
                     <FormProvider {...basicInfoMethods}>
                         <ReviewStep

@@ -54,11 +54,13 @@ const ApplicationsPage: React.FC = () => {
         }));
     };
 
-    // Get status options from translations
-    const statusOptions = Object.keys(ApplicationStatus).map((key) => ({
-        value: key,
-        label: t(`application.statuses.${key}`),
-    }));
+    // Get status options from translations (exclude virtual client-only WAITING_FOR_PAYMENT)
+    const statusOptions = Object.keys(ApplicationStatus)
+        .filter((key) => key !== ApplicationStatus.WAITING_FOR_PAYMENT)
+        .map((key) => ({
+            value: key,
+            label: t(`application.statuses.${key}`),
+        }));
 
     // Get type options from translations
     const typeOptions = Object.keys(AppType).map((key) => ({

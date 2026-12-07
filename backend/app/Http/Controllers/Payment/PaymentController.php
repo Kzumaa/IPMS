@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Payment;
 
+use App\Enums\ApplicationStatus;
+use App\Enums\RequestStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PaymentResource;
 use App\Models\Application;
 use App\Models\FeeQuote;
 use App\Models\MaintenanceSchedule;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\Payment\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +22,14 @@ class PaymentController extends Controller
     public function __construct(
         private readonly PaymentService $paymentService
     ) {}
+
+    private function isOwner(Request $request, ?Application $application): bool
+    {
+        $user = $request->user();
+        return $application !== null
+            && $user instanceof User
+            && $application->created_by === $user->id;
+    }
 
     /**
      * Create checkout session for application/request fees.
@@ -31,22 +42,52 @@ class PaymentController extends Controller
             'cancel_url' => ['required', 'url'],
         ]);
 
-        $feeQuote = FeeQuote::with('application')->findOrFail($request->fee_quote_id);
+        $feeQuote = FeeQuote::with(['application', 'request'])->findOrFail($request->fee_quote_id);
 
-        // Check if fee quote is already paid
+        // Check if fee quote is already paid, superseded, or zero amount
         if ($feeQuote->status === 'PAID') {
             return response()->json([
                 'error' => 'This fee quote has already been paid',
             ], 400);
         }
 
-        // Authorization check - user must own the application
+        if (in_array($feeQuote->status, ['SUPERSEDED', 'CANCELLED'], true)) {
+            return response()->json([
+                'error' => 'This fee quote has been superseded by a newer quote.',
+            ], 400);
+        }
+
+        if ((float) $feeQuote->total_amount <= 0) {
+            return response()->json([
+                'error' => 'No payment is required for a zero-amount fee quote.',
+            ], 400);
+        }
+
+        // Authorization check - user must be an applicant who owns the application
         $application = $feeQuote->application;
-        // dd($application->creator(), $request->user()->id);
-        if ($application->created_by !== $request->user()->id) {
+        if (!$this->isOwner($request, $application)) {
             return response()->json([
                 'error' => 'You are not authorized to pay for this application',
             ], 403);
+        }
+
+        if ($application->status === ApplicationStatus::DRAFT) {
+            return response()->json([
+                'error' => 'Please submit the application before paying fees.',
+            ], 400);
+        }
+
+        if ($feeQuote->request) {
+            if ($feeQuote->request->status === RequestStatus::DRAFT) {
+                return response()->json([
+                    'error' => 'Please submit the request before paying fees.',
+                ], 400);
+            }
+            if ($feeQuote->request->status === RequestStatus::REFUSED) {
+                return response()->json([
+                    'error' => 'Cannot pay for a refused request.',
+                ], 400);
+            }
         }
 
         $result = $this->paymentService->createCheckoutSession(
@@ -73,16 +114,22 @@ class PaymentController extends Controller
 
         $schedule = MaintenanceSchedule::with('protectionTitle.application')->findOrFail($scheduleId);
 
-        // Check if already paid
+        // Check if already paid or cancelled / inactive title
         if ($schedule->status === 'PAID') {
             return response()->json([
                 'error' => 'This maintenance fee has already been paid',
             ], 400);
         }
 
+        if ($schedule->status === 'CANCELLED' || $schedule->protectionTitle?->status !== 'ACTIVE') {
+            return response()->json([
+                'error' => 'This maintenance schedule is no longer active or payable.',
+            ], 400);
+        }
+
         // Authorization check (created_by column)
-        $application = $schedule->protectionTitle->application;
-        if ($application->created_by !== $request->user()->id) {
+        $application = $schedule->protectionTitle?->application;
+        if (!$this->isOwner($request, $application)) {
             return response()->json([
                 'error' => 'You are not authorized to pay for this maintenance fee',
             ], 403);
@@ -104,8 +151,22 @@ class PaymentController extends Controller
      * Get payment status by session ID.
      * This endpoint also verifies with Stripe and syncs the status if needed.
      */
-    public function status(string $sessionId): JsonResponse
+    public function status(Request $request, string $sessionId): JsonResponse
     {
+        $existingPayment = Payment::with('application')->byStripeSession($sessionId)->first();
+
+        if (!$existingPayment) {
+            return response()->json([
+                'error' => 'Payment not found',
+            ], 404);
+        }
+
+        if (!$this->isOwner($request, $existingPayment->application) && !$request->user()?->isStaff()) {
+            return response()->json([
+                'error' => 'You are not authorized to view this payment',
+            ], 403);
+        }
+
         // Verify with Stripe and sync status if payment is still pending
         $payment = $this->paymentService->verifyAndSyncPaymentStatus($sessionId);
 
@@ -126,6 +187,12 @@ class PaymentController extends Controller
     public function myPayments(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user instanceof User) {
+            return response()->json([
+                'data' => [],
+            ]);
+        }
 
         // Get all application IDs for the current user (created_by column)
         $applicationIds = Application::where('created_by', $user->id)
@@ -149,7 +216,7 @@ class PaymentController extends Controller
         $application = Application::findOrFail($applicationId);
 
         // Authorization check (created_by column)
-        if ($application->created_by !== $request->user()->id && !$request->user()->isStaff()) {
+        if (!$this->isOwner($request, $application) && !$request->user()?->isStaff()) {
             return response()->json([
                 'error' => 'You are not authorized to view these payments',
             ], 403);
@@ -173,7 +240,7 @@ class PaymentController extends Controller
         $payment = Payment::with(['feeQuote', 'application'])->findOrFail($id);
 
         // Authorization check (created_by column)
-        if ($payment->application->created_by !== $request->user()->id && !$request->user()->isStaff()) {
+        if (!$this->isOwner($request, $payment->application) && !$request->user()?->isStaff()) {
             return response()->json([
                 'error' => 'You are not authorized to view this payment',
             ], 403);
@@ -214,7 +281,7 @@ class PaymentController extends Controller
                 'data' => new PaymentResource($payment),
                 'message' => 'Refund processed successfully',
             ]);
-        } catch (\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException|\Stripe\Exception\ApiErrorException $e) {
             return response()->json([
                 'error' => $e->getMessage(),
             ], 400);

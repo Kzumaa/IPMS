@@ -29,7 +29,9 @@ class ApplicationPolicy
         // Check if active party (LICENSEE, APPLICANT, INVENTOR, REPRESENTATIVE)
         return $application->parties()
             ->where('user_id', $user->id)
-            // ->whereNull('valid_to')
+            ->where(function ($q) {
+                $q->whereNull('valid_to')->orWhere('valid_to', '>=', now()->toDateString());
+            })
             ->exists();
     }
 
@@ -43,9 +45,18 @@ class ApplicationPolicy
 
     public function examine($user, Application $application): bool
     {
-        if ($user instanceof AuthorityStaff) {
-            return $user->is_active && $user->id === $application->current_assignee_id;
+        if (!$user instanceof AuthorityStaff || !$user->is_active) {
+            return false;
         }
-        return false;
+
+        if ($user->role === 'AUTH_ADMIN') {
+            return true;
+        }
+
+        if ($application->current_assignee_id === null) {
+            return in_array($user->role, ['FORMALITY_OFFICER', 'EXAMINER'], true);
+        }
+
+        return $user->id === $application->current_assignee_id;
     }
 }

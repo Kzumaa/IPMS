@@ -31,14 +31,19 @@ class File extends Model
 
         $disk = strtolower($this->storage);
 
+        if ($disk === 'local') {
+            return null;
+        }
+
         // For S3/R2, use temporary URL to ensure access to private buckets
         if (in_array($disk, ['s3', 'r2'])) {
+            $safeName = preg_replace('/["\r\n\\\\]/', '_', $this->filename ?: 'file');
             try {
                 return \Illuminate\Support\Facades\Storage::disk($disk)->temporaryUrl(
                     $this->object_key,
                     now()->addMinutes(20),
                     [
-                        'ResponseContentDisposition' => 'attachment; filename="' . $this->filename . '"',
+                        'ResponseContentDisposition' => 'attachment; filename="' . $safeName . '"',
                     ]
                 );
             } catch (\Exception $e) {

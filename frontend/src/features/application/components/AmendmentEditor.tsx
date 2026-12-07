@@ -12,8 +12,8 @@ const docTypeLabels: Record<string, string> = {
     'DRAWINGS': 'Drawings',
     'PRIORITY_DOC': 'Priority Document',
     'POA': 'Power of Attorney',
-    'ASSIGNMENT': 'Assignment Document',
-    'DECLARATION': 'Declaration',
+    'ASSIGNMENT_CONTRACT': 'Assignment Document',
+    'AMENDMENT_DOC': 'Amendment Supporting Document',
     'SEQUENCE': 'Sequence Listing',
     'ID_DESCRIPTION': 'Design Description',
     'ID_PHOTOS_SET': 'Design Photos Set',
@@ -36,9 +36,7 @@ interface AmendmentEditorProps {
 }
 
 const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
-    applicationId: _applicationId,
     originalData,
-    readonlyFields: _readonlyFields,
     onSubmit,
     onCancel,
     isSubmitting = false,
@@ -114,9 +112,6 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
         const file = files[0];
         setNewAttachments(prev => [...prev, { file, doc_type: selectedDocType }]);
 
-        // Mark attachments as changed
-        setFieldValue('attachments', [...(proposedData.attachments || [])]);
-
         // Reset file input
         if (fileInputRef.current) {
             fileInputRef.current.value = '';
@@ -129,8 +124,6 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
             updated.splice(index, 1);
             return updated;
         });
-        // Trigger change tracking
-        setFieldValue('attachments', [...(proposedData.attachments || [])]);
     };
 
     const handleRemoveExistingAttachment = (attachmentId: number) => {
@@ -163,8 +156,12 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
         }
     };
 
-    // Check if attachments have changed
-    const attachmentsChanged = isChanged('attachments') || newAttachments.length > 0 || removedAttachmentIds.size > 0;
+    // Check if attachments or metrics have changed
+    const attachmentsChanged = newAttachments.length > 0 || removedAttachmentIds.size > 0;
+    const metricsChanged = Array.from(changedFields).some(f => f === 'metrics' || f.startsWith('metrics.'));
+    const displayChangesCount =
+        (isChanged('attachments') ? Math.max(0, changesCount - 1) : changesCount) +
+        (attachmentsChanged ? 1 : 0);
 
     return (
         <div className="space-y-6">
@@ -182,7 +179,7 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                         {hasAnyChanges && (
                             <p className="text-sm font-medium text-amber-800 dark:text-amber-200 mt-2">
                                 {t('amendment.editMode.changesCount', '{{count}} field(s) modified', {
-                                    count: changesCount + (newAttachments.length > 0 ? 1 : 0) + (removedAttachmentIds.size > 0 ? 1 : 0)
+                                    count: displayChangesCount
                                 })}
                             </p>
                         )}
@@ -284,7 +281,6 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                                         <option value={PartyType.APPLICANT}>{t('application.partyTypes.APPLICANT', 'Applicant')}</option>
                                         <option value={PartyType.INVENTOR}>{t('application.partyTypes.INVENTOR', 'Inventor')}</option>
                                         <option value={PartyType.REPRESENTATIVE}>{t('application.partyTypes.REPRESENTATIVE', 'Representative')}</option>
-                                        <option value={PartyType.ASSIGNEE}>{t('application.partyTypes.ASSIGNEE', 'Assignee')}</option>
                                     </select>
                                 </div>
 
@@ -469,8 +465,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             ))}
                             {/* Additional common document types */}
                             <option value="POA">{docTypeLabels.POA}</option>
-                            <option value="ASSIGNMENT">{docTypeLabels.ASSIGNMENT}</option>
-                            <option value="DECLARATION">{docTypeLabels.DECLARATION}</option>
+                            <option value="ASSIGNMENT_CONTRACT">{docTypeLabels.ASSIGNMENT_CONTRACT}</option>
+                            <option value="AMENDMENT_DOC">{docTypeLabels.AMENDMENT_DOC}</option>
                         </select>
                         <input
                             ref={fileInputRef}
@@ -498,7 +494,7 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
             <div className="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700">
                 <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4">
                     {t('application.metrics.title', 'Metrics')}
-                    {isChanged('metrics') && (
+                    {metricsChanged && (
                         <span className="ml-2 text-sm text-amber-600 dark:text-amber-400">
                             {t('common.modified', '(modified)')}
                         </span>
@@ -515,8 +511,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="0"
-                                value={proposedData.metrics?.description_pages || ''}
-                                onChange={(e) => setFieldValue('metrics.description_pages', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.description_pages ?? ''}
+                                onChange={(e) => setFieldValue('metrics.description_pages', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>
@@ -528,8 +524,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="0"
-                                value={proposedData.metrics?.claims_total || ''}
-                                onChange={(e) => setFieldValue('metrics.claims_total', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.claims_total ?? ''}
+                                onChange={(e) => setFieldValue('metrics.claims_total', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>
@@ -541,8 +537,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="0"
-                                value={proposedData.metrics?.claims_independent || ''}
-                                onChange={(e) => setFieldValue('metrics.claims_independent', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.claims_independent ?? ''}
+                                onChange={(e) => setFieldValue('metrics.claims_independent', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>
@@ -554,8 +550,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="0"
-                                value={proposedData.metrics?.drawings_images || ''}
-                                onChange={(e) => setFieldValue('metrics.drawings_images', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.drawings_images ?? ''}
+                                onChange={(e) => setFieldValue('metrics.drawings_images', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>
@@ -572,8 +568,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="1"
-                                value={proposedData.metrics?.id_variants || ''}
-                                onChange={(e) => setFieldValue('metrics.id_variants', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.id_variants ?? ''}
+                                onChange={(e) => setFieldValue('metrics.id_variants', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>
@@ -585,8 +581,8 @@ const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
                             <input
                                 type="number"
                                 min="1"
-                                value={proposedData.metrics?.id_images_per_variant || ''}
-                                onChange={(e) => setFieldValue('metrics.id_images_per_variant', parseInt(e.target.value) || 0)}
+                                value={proposedData.metrics?.id_images_per_variant ?? ''}
+                                onChange={(e) => setFieldValue('metrics.id_images_per_variant', e.target.value === '' ? 0 : parseInt(e.target.value, 10))}
                                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-md focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-700 dark:text-white"
                             />
                         </div>

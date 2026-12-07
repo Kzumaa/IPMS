@@ -28,14 +28,20 @@ class FileService
         // Structure: files/YYYY/MM/UUID.ext
         $objectKey = "files/{$year}/{$month}/{$uuid}.{$extension}";
         
-        // Upload to S3/R2
-        $disk = config('filesystems.default', 's3');
+        // Upload to configured filesystem disk
+        $disk = config('filesystems.default', 'local');
         Storage::disk($disk)->putFileAs(dirname($objectKey), $uploadedFile, basename($objectKey));
+
+        $storage = match ($disk) {
+            's3' => 'S3',
+            'r2' => 'R2',
+            default => 'LOCAL',
+        };
 
         // Create DB record
         return File::create([
-            'storage' => $disk === 's3' ? 'S3' : 'R2', // Assuming 's3' driver maps to S3 or R2 enum
-            'bucket' => config('filesystems.disks.s3.bucket'),
+            'storage' => $storage,
+            'bucket' => config("filesystems.disks.{$disk}.bucket") ?? $disk,
             'object_key' => $objectKey,
             'filename' => $uploadedFile->getClientOriginalName(),
             'mime' => $uploadedFile->getMimeType(),

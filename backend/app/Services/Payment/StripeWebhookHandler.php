@@ -39,14 +39,24 @@ class StripeWebhookHandler
      */
     public function handle(Event $event): void
     {
-        // Check for duplicate (idempotency)
-        if ($this->isDuplicate($event->id)) {
+        // Retrieve or create webhook log idempotently so retries of FAILED events succeed
+        $log = StripeWebhookLog::firstOrCreate(
+            ['event_id' => $event->id],
+            [
+                'event_type' => $event->type,
+                'payload' => $event->toArray(),
+                'processing_status' => 'PROCESSING',
+            ]
+        );
+
+        if ($log->processing_status === 'PROCESSED') {
             Log::info("Duplicate webhook event ignored: {$event->id}");
             return;
         }
 
-        // Log the event
-        $log = $this->logEvent($event);
+        if ($log->processing_status !== 'PROCESSING') {
+            $log->update(['processing_status' => 'PROCESSING', 'error_message' => null]);
+        }
 
         try {
             match ($event->type) {
@@ -74,7 +84,7 @@ class StripeWebhookHandler
         if ($session->payment_status === 'paid') {
             $this->paymentService->handlePaymentSuccess(
                 $session->id,
-                $session->payment_intent
+                $session->payment_intent ? (string) $session->payment_intent : null
             );
 
             Log::info("Payment completed for session: {$session->id}");
@@ -109,30 +119,9 @@ class StripeWebhookHandler
         // Find payment by payment intent if available
         $payment = Payment::where('stripe_payment_intent_id', $paymentIntent->id)->first();
 
-        if ($payment) {
+        if ($payment && $payment->status === PaymentStatus::PENDING) {
             $payment->update(['status' => PaymentStatus::FAILED]);
             Log::info("Payment failed for intent: {$paymentIntent->id}");
         }
-    }
-
-    /**
-     * Check if an event has already been processed.
-     */
-    private function isDuplicate(string $eventId): bool
-    {
-        return StripeWebhookLog::processed($eventId)->exists();
-    }
-
-    /**
-     * Log the webhook event.
-     */
-    private function logEvent(Event $event): StripeWebhookLog
-    {
-        return StripeWebhookLog::create([
-            'event_id' => $event->id,
-            'event_type' => $event->type,
-            'payload' => $event->toArray(),
-            'processing_status' => 'PROCESSING',
-        ]);
     }
 }

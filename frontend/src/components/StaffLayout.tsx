@@ -37,7 +37,7 @@ const StaffLayout: React.FC = () => {
                 breadcrumbs.push({ label: t('staff.applications.assigned'), active: true });
             } else if (path.length > 2) {
                 // Specific application detail
-                breadcrumbs.push({ label: t('staff.nav.publishedApplications'), href: '/staff/published' });
+                breadcrumbs.push({ label: t('staff.applications.title'), href: '/staff/applications' });
                 breadcrumbs.push({ label: `#${path[2]}`, active: true });
             } else {
                 breadcrumbs.push({ label: t('staff.applications.title'), active: true });
@@ -77,6 +77,11 @@ const StaffLayout: React.FC = () => {
                         <NavLink to="/staff/published" className={({ isActive }) => getNavLinkClass(isActive)}>
                             <span className="material-symbols-outlined">public</span>
                             <p className="text-sm font-medium leading-normal">{t('staff.nav.publishedApplications')}</p>
+                        </NavLink>
+
+                        <NavLink to="/staff/applications" end className={({ isActive }) => getNavLinkClass(isActive)}>
+                            <span className="material-symbols-outlined">folder_copy</span>
+                            <p className="text-sm font-medium leading-normal">{t('staff.applications.title')}</p>
                         </NavLink>
 
                         <NavLink to="/staff/applications/assigned" className={({ isActive }) => getNavLinkClass(isActive)}>

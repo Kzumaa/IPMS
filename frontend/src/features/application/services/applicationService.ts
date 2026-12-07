@@ -23,6 +23,7 @@ import type {
     AmendmentData,
     CreateEditModeAmendmentDTO,
     PendingVersion,
+    AnalyzeFilesResponse,
 } from '../types/applicationTypes';
 
 const BASE_URL = '/applications';
@@ -149,7 +150,7 @@ export const applicationService = {
     },
 
     async downloadAttachment(applicationId: number, attachmentId: number): Promise<Blob> {
-        const response = await axiosClient.get(`${BASE_URL}/${applicationId}/attachments/${attachmentId}/download`, {
+        const response = await axiosClient.get(`${BASE_URL}/${applicationId}/attachments/${attachmentId}/preview`, {
             responseType: 'blob',
         });
         return response.data;
@@ -171,6 +172,11 @@ export const applicationService = {
     },
 
     // Fee Quotes
+    async getMyFeeQuotes(): Promise<ApiResponse<FeeQuote[]>> {
+        const response = await axiosClient.get('/fee-quotes');
+        return response.data;
+    },
+
     async getFeeQuotes(applicationId: number): Promise<ApiResponse<FeeQuote[]>> {
         const response = await axiosClient.get(`${BASE_URL}/${applicationId}/fee-quotes`);
         return response.data;
@@ -187,6 +193,11 @@ export const applicationService = {
     // Metrics
     async saveMetrics(applicationId: number, data: Partial<ApplicationMetric>): Promise<ApplicationMetric> {
         const response = await axiosClient.put(`${BASE_URL}/${applicationId}/metrics`, data);
+        return response.data;
+    },
+
+    async analyzeAttachments(applicationId: number): Promise<AnalyzeFilesResponse> {
+        const response = await axiosClient.post(`${BASE_URL}/${applicationId}/analyze`);
         return response.data;
     },
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Request;
 
 use App\Enums\AmendmentSection;
+use App\Enums\ApplicationStatus;
+use App\Enums\RequestStatus;
 use App\Enums\RequestType;
 use App\Models\Application;
 use App\Models\ApplicationAttachment;
@@ -44,6 +46,27 @@ class AmendmentService extends BaseRequestService
     protected function getFeeCodeSuffix(): string
     {
         return 'REQ-AMEND';
+    }
+
+    /**
+     * Restrict amendments to submitted, non-terminal, non-locked applications.
+     */
+    protected function validateCanCreateRequest(Application $application): void
+    {
+        parent::validateCanCreateRequest($application);
+
+        if (in_array($application->status, [
+            ApplicationStatus::DECLINED,
+            ApplicationStatus::WITHDRAWN,
+            ApplicationStatus::TERMINATED,
+            ApplicationStatus::UNDER_AMENDMENT,
+            ApplicationStatus::COMPLAINING,
+            ApplicationStatus::CHECKING_COMPLAINT,
+        ], true)) {
+            throw ValidationException::withMessages([
+                'application' => 'Amendments cannot be submitted in the current application status.',
+            ]);
+        }
     }
 
     /**
@@ -111,13 +134,13 @@ class AmendmentService extends BaseRequestService
                         // Upload file to R2 using FileService
                         $file = $this->fileService->storeFile($uploadedFile, $uploader);
 
-                        // Create attachment record linked to request
+                        // Create attachment record linked to request (always pending until staff approves)
                         $attachment = ApplicationAttachment::create([
                             'application_id' => $application->id,
                             'request_id' => $request->id,
                             'file_id' => $file->id,
                             'doc_type' => $docType,
-                            'is_current' => !$isPostGrant, // Pre-grant: immediately current
+                            'is_current' => false,
                         ]);
 
                         // Add to snapshots for change tracking
@@ -142,8 +165,8 @@ class AmendmentService extends BaseRequestService
                     'id' => $a->id,
                     'doc_type' => $a->doc_type,
                     'file_id' => $a->file_id,
-                    'original_filename' => $a->file?->filename ?? $a->original_filename,
-                    'page_count' => $a->page_count,
+                    'original_filename' => $a->file?->filename,
+                    'page_count' => $a->file?->page_count,
                 ])
                 ->toArray();
 
@@ -279,15 +302,18 @@ class AmendmentService extends BaseRequestService
             $this->versioningService->createVersionFromAmendment(
                 $application,
                 $request,
-                $request->processed_by
+                $request->created_by ?? $application->created_by
             );
         }
 
         // Restore status based on Amendment Logic
-        if ($application->previous_status === \App\Enums\ApplicationStatus::GRANTED) {
+        if (
+            $application->previous_status === ApplicationStatus::GRANTED ||
+            $application->status === ApplicationStatus::GRANTED
+        ) {
              // POST-GRANT: Always return to GRANTED (New Version)
              $application->update([
-                'status' => \App\Enums\ApplicationStatus::GRANTED,
+                'status' => ApplicationStatus::GRANTED,
                 'previous_status' => null,
             ]);
         } else {
@@ -364,8 +390,18 @@ class AmendmentService extends BaseRequestService
     /**
      * Map amendment section to document type.
      */
-    private function sectionToDocType(AmendmentSection $section): ?string
+    private function sectionToDocType(AmendmentSection|array|string|null $section): ?string
     {
+        if (is_array($section)) {
+            $section = $section[0] ?? null;
+        }
+        if (is_string($section)) {
+            $section = AmendmentSection::tryFrom($section);
+        }
+        if (!$section instanceof AmendmentSection) {
+            return null;
+        }
+
         return match ($section) {
             AmendmentSection::SPECIFICATION => 'DESCRIPTION',
             AmendmentSection::CLAIMS => 'CLAIMS',
@@ -379,13 +415,31 @@ class AmendmentService extends BaseRequestService
      */
     public function deleteAmendment(ApplicationRequest $request): bool
     {
-        if (!$request->canEdit()) {
+        $isUnpaidEditMode =
+            $request->status === RequestStatus::SUBMITTED &&
+            $request->amendment?->hasPendingVersion() &&
+            (!$request->feeQuote || $request->feeQuote->status !== 'PAID');
+
+        if (!$request->canEdit() && !$isUnpaidEditMode) {
             throw ValidationException::withMessages([
-                'request' => 'Only draft amendment requests can be deleted.',
+                'request' => 'Only draft or unpaid amendment requests can be deleted.',
             ]);
         }
 
         return DB::transaction(function () use ($request) {
+            $application = $request->application;
+
+            if ($request->amendment?->pendingVersion) {
+                $this->amendmentVersionService->discardPendingVersion($request->amendment->pendingVersion);
+            }
+
+            if ($application && $application->status === ApplicationStatus::UNDER_AMENDMENT && $application->previous_status) {
+                $application->update([
+                    'status' => $application->previous_status,
+                    'previous_status' => null,
+                ]);
+            }
+
             // Delete attachments first
             $request->attachments()->delete();
 

@@ -3,6 +3,41 @@ import { useTranslation } from 'react-i18next';
 import { applicationService } from '../services/applicationService';
 import type { ApplicationVersion, FieldChange } from '../types/applicationTypes';
 
+interface PartyDiffItem {
+  snapshot_name?: string;
+  name?: string;
+  role?: string;
+  party_type?: string;
+  snapshot_email?: string;
+  email?: string;
+  snapshot_address?: string;
+  address?: string;
+  phone?: string;
+  id_number?: string;
+  id_type?: string;
+  nationality_text?: string;
+  nationality?: string;
+  country_code?: string;
+  [key: string]: unknown;
+}
+
+interface PartyDiffMod {
+  old: PartyDiffItem;
+  new: PartyDiffItem;
+}
+
+interface AttachmentDiffFile {
+  filename?: string;
+  original_filename?: string;
+  doc_type?: string;
+}
+
+interface AttachmentReplacement {
+  doc_type?: string;
+  old_files?: AttachmentDiffFile[];
+  new_files?: AttachmentDiffFile[];
+}
+
 interface VersionHistoryProps {
   applicationId: number;
   onViewVersion?: (version: ApplicationVersion) => void;
@@ -133,12 +168,12 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
     });
   };
 
-  const handleCompare = () => {
-    if (selectedVersions.length === 2 && onCompareVersions) {
-      const [versionA, versionB] = selectedVersions.sort((a, b) => a - b);
-      onCompareVersions(versionA, versionB);
-    }
-  };
+    const handleCompare = () => {
+        if (selectedVersions.length === 2 && onCompareVersions) {
+            const [versionA, versionB] = [...selectedVersions].sort((a, b) => a - b);
+            onCompareVersions(versionA, versionB);
+        }
+    };
 
   if (loading) {
     return (
@@ -259,7 +294,10 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                           ? 'bg-green-50 dark:bg-green-900/20'
                           : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
-                      onClick={() => setViewingVersion(version)}
+                      onClick={() => {
+                        setViewingVersion(version);
+                        onViewVersion?.(version);
+                      }}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -299,10 +337,14 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                         </p>
                       )}
 
-                      {version.created_by_user && (
+                      {(version.creator || version.created_by_user) && (
                         <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">
                           {t('version.createdBy', 'Created by {{name}}', {
-                            name: version.created_by_user.name || version.created_by_user.email,
+                            name:
+                              version.creator?.name ||
+                              version.creator?.email ||
+                              version.created_by_user?.name ||
+                              version.created_by_user?.email,
                           })}
                         </p>
                       )}
@@ -387,13 +429,16 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                     </p>
                   </div>
                 )}
-                {viewingVersion.created_by_user && (
+                {(viewingVersion.creator || viewingVersion.created_by_user) && (
                   <div>
                     <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       {t('version.createdBy', 'Created By')}
                     </h4>
                     <p className="text-sm text-slate-900 dark:text-white">
-                      {viewingVersion.created_by_user.name || viewingVersion.created_by_user.email}
+                      {viewingVersion.creator?.name ||
+                        viewingVersion.creator?.email ||
+                        viewingVersion.created_by_user?.name ||
+                        viewingVersion.created_by_user?.email}
                     </p>
                   </div>
                 )}
@@ -415,15 +460,15 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                         {/* Handle party changes with detailed info */}
                         {fieldPath === 'parties' && typeof change === 'object' && (change.added || change.removed || change.modified) ? (
                           (() => {
-                            const getPartyDisplayName = (party: any): string => {
+                            const getPartyDisplayName = (party: PartyDiffItem): string => {
                               return party.snapshot_name || party.name || "Unknown";
                             };
 
-                            const getPartyRole = (party: any): string => {
+                            const getPartyRole = (party: PartyDiffItem): string => {
                               return party.role || party.party_type || "Unknown Role";
                             };
 
-                            const renderPartyDetails = (party: any) => {
+                            const renderPartyDetails = (party: PartyDiffItem) => {
                               const name = getPartyDisplayName(party);
                               const email = party.snapshot_email || party.email;
                               const address = party.snapshot_address || party.address;
@@ -444,7 +489,7 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                               );
                             };
 
-                            const renderPartyFieldChanges = (oldParty: any, newParty: any) => {
+                            const renderPartyFieldChanges = (oldParty: PartyDiffItem, newParty: PartyDiffItem) => {
                               const fields = [
                                 { key: ['snapshot_name', 'name'], label: 'Name' },
                                 { key: ['snapshot_email', 'email'], label: 'Email' },
@@ -460,12 +505,16 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
 
                               fields.forEach(({ key, label }) => {
                                 const keys = Array.isArray(key) ? key : [key];
-                                let oldValue = null;
-                                let newValue = null;
+                                let oldValue: string | null = null;
+                                let newValue: string | null = null;
 
                                 for (const k of keys) {
-                                  if (oldValue === null && oldParty[k] !== undefined) oldValue = oldParty[k];
-                                  if (newValue === null && newParty[k] !== undefined) newValue = newParty[k];
+                                  if (oldValue === null && oldParty[k] !== undefined && oldParty[k] !== null) {
+                                    oldValue = String(oldParty[k]);
+                                  }
+                                  if (newValue === null && newParty[k] !== undefined && newParty[k] !== null) {
+                                    newValue = String(newParty[k]);
+                                  }
                                 }
 
                                 if (oldValue !== newValue) {
@@ -480,16 +529,20 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                               return changes;
                             };
 
+                            const addedParties = (change.added || []) as PartyDiffItem[];
+                            const removedParties = (change.removed || []) as PartyDiffItem[];
+                            const modifiedParties = (change.modified || []) as PartyDiffMod[];
+
                             return (
                               <div className="space-y-3">
                                 {/* Added Parties */}
-                                {change.added && change.added.length > 0 && (
+                                {addedParties.length > 0 && (
                                   <div className="bg-green-50 dark:bg-green-900/20 p-2 rounded">
                                     <p className="text-xs font-semibold text-green-600 dark:text-green-400 mb-2">
-                                      {t('version.added', 'Added')} ({change.added.length})
+                                      {t('version.added', 'Added')} ({addedParties.length})
                                     </p>
                                     <div className="space-y-2">
-                                      {change.added.map((party: any, idx: number) => (
+                                      {addedParties.map((party, idx) => (
                                         <div key={idx} className="border-l-2 border-green-400 pl-2">
                                           {renderPartyDetails(party)}
                                         </div>
@@ -499,13 +552,13 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                 )}
 
                                 {/* Removed Parties */}
-                                {change.removed && change.removed.length > 0 && (
+                                {removedParties.length > 0 && (
                                   <div className="bg-red-50 dark:bg-red-900/20 p-2 rounded">
                                     <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-2">
-                                      {t('version.removed', 'Removed')} ({change.removed.length})
+                                      {t('version.removed', 'Removed')} ({removedParties.length})
                                     </p>
                                     <div className="space-y-2">
-                                      {change.removed.map((party: any, idx: number) => (
+                                      {removedParties.map((party, idx) => (
                                         <div key={idx} className="border-l-2 border-red-400 pl-2 line-through opacity-70">
                                           {renderPartyDetails(party)}
                                         </div>
@@ -515,13 +568,13 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                 )}
 
                                 {/* Modified Parties */}
-                                {change.modified && change.modified.length > 0 && (
+                                {modifiedParties.length > 0 && (
                                   <div className="bg-amber-50 dark:bg-amber-900/20 p-2 rounded">
                                     <p className="text-xs font-semibold text-amber-600 dark:text-amber-400 mb-2">
-                                      {t('version.modified', 'Modified')} ({change.modified.length})
+                                      {t('version.modified', 'Modified')} ({modifiedParties.length})
                                     </p>
                                     <div className="space-y-3">
-                                      {change.modified.map((mod: any, idx: number) => {
+                                      {modifiedParties.map((mod, idx) => {
                                         const fieldChanges = renderPartyFieldChanges(mod.old, mod.new);
                                         return (
                                           <div key={idx} className="border-l-2 border-amber-400 pl-2">
@@ -570,10 +623,10 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                   {t('version.added', 'Added')} ({change.added.length}):
                                 </span>
                                 <ul className="list-disc list-inside ml-2 mt-1 text-slate-600 dark:text-slate-400">
-                                  {change.added.map((doc: any, idx: number) => (
+                                  {(change.added as AttachmentDiffFile[]).map((doc, idx) => (
                                     <li key={idx}>
-                                      {doc.filename || doc.doc_type || 'Document'}
-                                      {doc.doc_type && doc.filename && ` (${doc.doc_type})`}
+                                      {doc.original_filename || doc.filename || doc.doc_type || 'Document'}
+                                      {doc.doc_type && (doc.original_filename || doc.filename) && ` (${doc.doc_type})`}
                                     </li>
                                   ))}
                                 </ul>
@@ -587,10 +640,10 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                   {t('version.removed', 'Removed')} ({change.removed.length}):
                                 </span>
                                 <ul className="list-disc list-inside ml-2 mt-1 text-slate-600 dark:text-slate-400">
-                                  {change.removed.map((doc: any, idx: number) => (
+                                  {(change.removed as AttachmentDiffFile[]).map((doc, idx) => (
                                     <li key={idx} className="line-through">
-                                      {doc.filename || doc.doc_type || 'Document'}
-                                      {doc.doc_type && doc.filename && ` (${doc.doc_type})`}
+                                      {doc.original_filename || doc.filename || doc.doc_type || 'Document'}
+                                      {doc.doc_type && (doc.original_filename || doc.filename) && ` (${doc.doc_type})`}
                                     </li>
                                   ))}
                                 </ul>
@@ -603,7 +656,7 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                 <span className="font-medium text-amber-600 dark:text-amber-400">
                                   {t('version.replaced', 'Replaced')} ({change.replaced.length}):
                                 </span>
-                                {change.replaced.map((replacement: any, idx: number) => (
+                                {(change.replaced as AttachmentReplacement[]).map((replacement, idx) => (
                                   <div key={idx} className="mt-2 ml-2 border-l-2 border-amber-300 dark:border-amber-700 pl-3">
                                     <div className="font-medium text-slate-700 dark:text-slate-300 mb-1">
                                       {replacement.doc_type}
@@ -616,9 +669,9 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                           {t('version.old', 'Old')}:
                                         </span>
                                         <ul className="list-disc list-inside ml-2 mt-0.5 text-slate-600 dark:text-slate-400">
-                                          {replacement.old_files.map((file: any, fileIdx: number) => (
+                                          {replacement.old_files.map((file, fileIdx) => (
                                             <li key={fileIdx} className="line-through">
-                                              {file.filename || 'Unknown file'}
+                                              {file.original_filename || file.filename || 'Unknown file'}
                                             </li>
                                           ))}
                                         </ul>
@@ -632,9 +685,9 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                           {t('version.new', 'New')}:
                                         </span>
                                         <ul className="list-disc list-inside ml-2 mt-0.5 text-slate-600 dark:text-slate-400">
-                                          {replacement.new_files.map((file: any, fileIdx: number) => (
+                                          {replacement.new_files.map((file, fileIdx) => (
                                             <li key={fileIdx}>
-                                              {file.filename || 'Unknown file'}
+                                              {file.original_filename || file.filename || 'Unknown file'}
                                             </li>
                                           ))}
                                         </ul>
@@ -645,20 +698,20 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                               </div>
                             )}
                           </div>
-                        ) : (change as any).old !== undefined || (change as any).new !== undefined ? (
+                        ) : (change as { old?: unknown; new?: unknown }).old !== undefined || (change as { old?: unknown; new?: unknown }).new !== undefined ? (
                           /* Simple value changes */
                           <div className="flex items-center gap-3 text-sm">
                             <div className="flex-1">
                               <span className="text-xs text-slate-500 dark:text-slate-400">{t('version.old', 'Old')}</span>
                               <p className="text-red-600 dark:text-red-400 line-through">
-                                {formatValue((change as any).old)}
+                                {formatValue((change as { old?: unknown }).old)}
                               </p>
                             </div>
                             <span className="material-symbols-outlined text-slate-400 !text-base">arrow_forward</span>
                             <div className="flex-1">
                               <span className="text-xs text-slate-500 dark:text-slate-400">{t('version.new', 'New')}</span>
                               <p className="text-green-600 dark:text-green-400">
-                                {formatValue((change as any).new)}
+                                {formatValue((change as { new?: unknown }).new)}
                               </p>
                             </div>
                           </div>

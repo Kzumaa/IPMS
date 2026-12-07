@@ -59,7 +59,7 @@ const LandingPage: React.FC = () => {
                             </div>
                             <div className="flex-wrap gap-4 flex">
                                 <button
-                                    onClick={() => navigate('/app/patents')}
+                                    onClick={() => navigate('/register')}
                                     className="flex min-w-[84px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-12 px-5 bg-[#4169E1] text-white text-base font-bold leading-normal tracking-[0.015em] hover:bg-blue-600 transition-colors"
                                 >
                                     <span className="truncate">{t('landing.requestDemo')}</span>

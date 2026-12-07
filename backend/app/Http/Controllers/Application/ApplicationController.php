@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Application;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
+use App\Models\User;
 use App\Services\Application\ApplicationService;
 use App\Services\Examination\FormalityExamService;
 use App\Services\Examination\SubstantiveExamService;
@@ -40,6 +41,19 @@ class ApplicationController extends Controller
 
     public function index(Request $request)
     {
+        if (!$request->user() instanceof User) {
+            $perPage = (int) $request->input('per_page', 10);
+            return response()->json([
+                'data' => [],
+                'meta' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => max(1, $perPage),
+                    'total' => 0,
+                ],
+            ]);
+        }
+
         $validated = $request->validate([
             'status' => 'nullable|string',
             'app_type' => 'nullable|string|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
@@ -48,7 +62,7 @@ class ApplicationController extends Controller
             'per_page' => 'nullable|integer|min:1|max:100',
         ]);
 
-        $query = Application::with(['metrics', 'parties', 'feeQuotes'])
+        $query = Application::with(['metrics', 'parties', 'feeQuotes.request', 'feeQuotes.lines'])
             ->where('created_by', Auth::id());
 
         if (!empty($validated['status'])) {
@@ -86,8 +100,13 @@ class ApplicationController extends Controller
      */
     public function grantedTitles()
     {
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            return response()->json(['data' => []]);
+        }
+
         $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords'])
-            ->where('created_by', Auth::id())
+            ->where('created_by', $user->id)
             ->where('status', ApplicationStatus::GRANTED)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -102,21 +121,34 @@ class ApplicationController extends Controller
      */
     public function licensedToMe()
     {
-        $userId = Auth::id();
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            return response()->json(['data' => []]);
+        }
 
-        $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords'])
-            ->whereHas('requests', function ($query) use ($userId) {
+        $userId = $user->id;
+        $today = now()->toDateString();
+
+        $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords', 'protectionTitle'])
+            ->where('status', '!=', ApplicationStatus::TERMINATED)
+            ->whereHas('requests', function ($query) use ($userId, $today) {
                 $query->where('type', RequestType::LICENSE)
                     ->where('status', RequestStatus::APPROVED)
-                    ->whereHas('license.licensees', function ($licenseeQuery) use ($userId) {
-                        $licenseeQuery->where('licensee_user_id', $userId);
+                    ->whereHas('license', function ($licenseQuery) use ($userId, $today) {
+                        $licenseQuery->where('valid_to', '>=', $today)
+                            ->whereHas('licensees', function ($licenseeQuery) use ($userId) {
+                                $licenseeQuery->where('licensee_user_id', $userId);
+                            });
                     });
             })
-            ->with(['requests' => function ($query) use ($userId) {
+            ->with(['requests' => function ($query) use ($userId, $today) {
                 $query->where('type', RequestType::LICENSE)
                     ->where('status', RequestStatus::APPROVED)
-                    ->whereHas('license.licensees', function ($licenseeQuery) use ($userId) {
-                        $licenseeQuery->where('licensee_user_id', $userId);
+                    ->whereHas('license', function ($licenseQuery) use ($userId, $today) {
+                        $licenseQuery->where('valid_to', '>=', $today)
+                            ->whereHas('licensees', function ($licenseeQuery) use ($userId) {
+                                $licenseeQuery->where('licensee_user_id', $userId);
+                            });
                     })
                     ->with(['license.licensor', 'license.licensees.licensee']);
             }])
@@ -130,6 +162,10 @@ class ApplicationController extends Controller
 
     public function store(Request $request)
     {
+        if (!$request->user() instanceof User) {
+            return response()->json(['message' => 'Only applicant accounts can create applications.'], 403);
+        }
+
         $validated = $request->validate([
             'app_type' => 'required|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
             'title' => 'required|string|max:1000',
@@ -162,7 +198,8 @@ class ApplicationController extends Controller
             'metrics', 
             'parties', 
             'attachments.file', 
-            'feeQuotes', 
+            'feeQuotes.request',
+            'feeQuotes.lines', 
             'priorityClaims', 
             'pctInfo', 
             'sntcInfo', 
@@ -177,13 +214,15 @@ class ApplicationController extends Controller
     {
         $application = Application::with([
             'metrics',
-            'parties',
+            'parties' => fn($q) => $q->where(fn($p) => $p->whereNull('valid_to')->orWhere('valid_to', '>=', now()->toDateString())),
             'payments.receiptFile',
             'attachments' => function ($query) {
                 $query->where('is_current', true)->with('file');
             },
-            'feeQuotes',
+            'feeQuotes.request',
+            'feeQuotes.lines',
             'priorityClaims',
+            'protectionTitle',
             'ipcClasses',
             'locarnoClasses',
             'pctInfo',
@@ -197,6 +236,12 @@ class ApplicationController extends Controller
     {
         $application = Application::findOrFail($id);
         $this->authorize('update', $application);
+
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
 
         $validated = $request->validate([
             'app_type' => 'string|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
@@ -233,7 +278,8 @@ class ApplicationController extends Controller
             'metrics', 
             'parties', 
             'attachments.file', 
-            'feeQuotes', 
+            'feeQuotes.request',
+            'feeQuotes.lines', 
             'priorityClaims', 
             'pctInfo', 
             'sntcInfo', 
@@ -260,20 +306,64 @@ class ApplicationController extends Controller
 
     public function updateMetrics(Request $request, $id)
     {
-        $application = Application::findOrFail($id);
+        $application = Application::with(['ipcClasses', 'locarnoClasses'])->findOrFail($id);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
+
         $validated = $request->validate([
-            'description_pages' => 'integer|min:0',
-            'claims_independent' => 'integer|min:0',
-            'claims_total' => 'integer|min:0',
-            'drawings_images' => 'integer|min:0',
-            'ipc_groups' => 'integer|min:0',
-            'id_variants' => 'integer|min:0',
-            'id_images_per_variant' => 'integer|min:0',
-            'has_priority' => 'boolean',
-            'priority_count' => 'integer|min:0',
+            'description_pages' => 'nullable|integer|min:0',
+            'abstract_pages' => 'nullable|integer|min:0',
+            'claims_independent' => 'nullable|integer|min:0',
+            'claims_total' => 'nullable|integer|min:0',
+            'drawings_images' => 'nullable|integer|min:0',
+            'ipc_groups' => 'nullable|integer|min:0',
+            'id_variants' => 'nullable|integer|min:0',
+            'id_images_per_variant' => 'nullable|integer|min:0',
+            'has_priority' => 'nullable|boolean',
+            'priority_count' => 'nullable|integer|min:0',
+            'is_user_classified' => 'nullable|boolean',
         ]);
+
+        $claimsIndependent = (int) ($validated['claims_independent'] ?? 0);
+        $claimsTotal = (int) ($validated['claims_total'] ?? 0);
+        if ($claimsTotal > 0 && $claimsIndependent > $claimsTotal) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'claims_independent' => 'Independent claims cannot exceed total claims.',
+            ]);
+        }
+
+        // Coalesce nullable integer fields to 0 to satisfy non-nullable DB columns
+        $integerFields = [
+            'description_pages',
+            'abstract_pages',
+            'claims_independent',
+            'claims_total',
+            'drawings_images',
+            'id_variants',
+            'id_images_per_variant',
+            'priority_count',
+        ];
+        foreach ($integerFields as $field) {
+            if (array_key_exists($field, $validated)) {
+                $validated[$field] = (int) ($validated[$field] ?? 0);
+            }
+        }
+
+        if (array_key_exists('has_priority', $validated)) {
+            $validated['has_priority'] = (bool) ($validated['has_priority'] ?? false);
+        }
+
+        // Derive self-classification authoritatively from persisted IPC / Locarno classes
+        $userIpcCount = $application->ipcClasses->where('assigned_by_type', '!=', 'STAFF')->count();
+        $userLocarnoCount = $application->locarnoClasses->where('assigned_by_type', '!=', 'STAFF')->count();
+        $totalClassCount = $application->ipcClasses->count() + $application->locarnoClasses->count();
+        $validated['ipc_groups'] = $totalClassCount;
+        $validated['is_user_classified'] = ($userIpcCount + $userLocarnoCount) > 0;
 
         $metrics = $this->applicationService->updateMetrics($application, $validated);
 
@@ -291,7 +381,9 @@ class ApplicationController extends Controller
 
         $application = $this->applicationService->submitApplication($application);
 
-        return response()->json($application);
+        return response()->json([
+            'data' => new ApplicationResource($application->load(['metrics', 'parties', 'feeQuotes.request', 'feeQuotes.lines'])),
+        ]);
     }
 
     /**
@@ -381,6 +473,12 @@ class ApplicationController extends Controller
         $application = Application::with('attachments.file')->findOrFail($id);
         $this->authorize('update', $application);
 
+        if ($application->status !== ApplicationStatus::DRAFT) {
+            return response()->json([
+                'message' => 'Only DRAFT applications can be modified directly. Please submit an Amendment request.',
+            ], 400);
+        }
+
         $results = [];
         $hasWarnings = false;
 
@@ -432,8 +530,9 @@ class ApplicationController extends Controller
             ], 400);
         }
 
-        // Check publication fee is paid
+        // Check publication fee is paid (application-level quote)
         $publicationFeePaid = $application->feeQuotes()
+            ->whereNull('request_id')
             ->where('status', 'PAID')
             ->whereHas('lines', function ($query) {
                 $query->where(function ($q) {
@@ -450,11 +549,12 @@ class ApplicationController extends Controller
             ], 400);
         }
 
-        // Update status
+        // Update status and assign substantive examiner if available
         $application->update(['status' => ApplicationStatus::PUBLISHED]);
+        app(\App\Services\Assignment\AssignmentService::class)->assignToSubstantiveExaminer($application);
 
         return response()->json([
-            'data' => new ApplicationResource($application),
+            'data' => new ApplicationResource($application->fresh()),
             'message' => 'Application published successfully.',
         ]);
     }

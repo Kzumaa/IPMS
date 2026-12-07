@@ -96,7 +96,7 @@ class Payment extends Model
     /**
      * Mark the payment as completed.
      */
-    public function markAsCompleted(string $paymentIntentId): void
+    public function markAsCompleted(?string $paymentIntentId = null): void
     {
         $this->update([
             'status' => PaymentStatus::COMPLETED,

@@ -130,6 +130,7 @@
             "backToList": "Quay lại danh sách",
             "notFound": "Không tìm thấy đơn",
             "loadError": "Không thể tải thông tin đơn",
+            "noNumber": "Chưa có số đơn",
             "basicInfo": "Thông tin cơ bản",
             "abstract": "Tóm tắt",
             "description": "Bản mô tả",
@@ -149,7 +150,8 @@
             "saveDraft": "Lưu nháp & Thoát",
             "back": "Quay lại",
             "next": "Tiếp theo",
-            "processing": "Đang xử lý..."
+            "processing": "Đang xử lý...",
+            "step": "Bước {{current}} / {{total}}"
         },
         "steps": {
             "basicInfo": {
@@ -396,16 +398,21 @@
         "statuses": {
             "DRAFT": "Bản nháp",
             "SUBMITTED": "Đã nộp",
+            "FORMALITY_EXAM": "Thẩm định hình thức",
             "FORMALITY_EXAMINATION": "Thẩm định hình thức",
             "FORMALITY_REJECTED": "Từ chối hình thức",
+            "SUB_EXAM_REQ": "Yêu cầu thẩm định nội dung",
+            "SUB_EXAM": "Thẩm định nội dung",
             "SUBSTANTIVE_EXAMINATION": "Thẩm định nội dung",
             "PUBLISHED": "Đã công bố",
             "GRANTED": "Đã cấp bằng",
             "DECLINED": "Từ chối",
             "WITHDRAWN": "Đã rút",
+            "WAITING_RESPONSE": "Chờ người nộp đơn phản hồi",
             "ABANDONED": "Bỏ đơn",
             "FORMALITY_PASSED": "Đã qua thẩm định hình thức",
             "COMPLAINING": "Đang khiếu nại",
+            "CHECKING_COMPLAINT": "Đang xem xét khiếu nại",
             "TERMINATED": "Đã chấm dứt",
             "WAITING_FOR_PAYMENT": "Chờ thanh toán",
             "UNDER_AMENDMENT": "Đang sửa đổi"
@@ -469,6 +476,8 @@
         "noData": "Không có dữ liệu",
         "actions": "Hành động",
         "backToDashboard": "Về trang chủ",
+        "create": "Tạo mới",
+        "update": "Cập nhật",
         "valid": "Hợp lệ",
         "missing": "Thiếu"
     },
@@ -687,6 +696,46 @@
             "objectionGuidance": "Giải thích các lo ngại và những điểm người nộp đơn cần làm rõ hoặc sửa đổi.",
             "rejectionGuidance": "Cung cấp lý do từ chối chi tiết kèm cơ sở pháp lý và dẫn chứng.",
             "acceptableGuidance": "Tóm tắt kết quả thẩm định xác nhận đơn đáp ứng đủ các điều kiện bảo hộ."
+        },
+        "documentViewer": {
+            "title": "Tài liệu đơn",
+            "documents": "tài liệu",
+            "documentList": "Danh sách tài liệu",
+            "noDocuments": "Chưa có tài liệu đính kèm",
+            "details": "Chi tiết tài liệu",
+            "documentType": "Loại tài liệu",
+            "fileName": "Tên tệp",
+            "uploadedAt": "Ngày tải lên",
+            "status": "Trạng thái",
+            "current": "Hiện hành",
+            "superseded": "Đã thay thế",
+            "notes": "Ghi chú",
+            "download": "Tải xuống",
+            "downloadToView": "Tải xuống để xem",
+            "previewNotAvailable": "Không thể xem trước trên trình duyệt",
+            "selectDocument": "Chọn một tài liệu từ danh sách để xem chi tiết",
+            "docTypes": {
+                "DESCRIPTION": "Bản mô tả",
+                "CLAIMS": "Yêu cầu bảo hộ",
+                "ABSTRACT": "Tóm tắt",
+                "DRAWINGS": "Bản vẽ",
+                "PRIORITY_DOC": "Tài liệu ưu tiên",
+                "ID_DESCRIPTION": "Mô tả kiểu dáng",
+                "ID_PHOTOS_SET": "Bộ ảnh kiểu dáng",
+                "TRANSLATION": "Bản dịch",
+                "POA": "Giấy ủy quyền",
+                "FORM": "Tờ khai đơn",
+                "PAYMENT_RECEIPT": "Chứng từ nộp phí",
+                "ASSIGNMENT_CONTRACT": "Hợp đồng chuyển nhượng",
+                "LICENSE_CONTRACT": "Hợp đồng li-xăng",
+                "AMENDMENT_DOC": "Tài liệu sửa đổi",
+                "OFFICIAL_NOTICE": "Thông báo chính thức",
+                "GAZETTE": "Công báo",
+                "DECISION": "Quyết định",
+                "CERTIFICATE": "Bằng/Giấy chứng nhận",
+                "OTHER": "Tài liệu khác",
+                "undefined": "Không rõ loại tài liệu"
+            }
         }
     },
     "messages": {
@@ -712,6 +761,7 @@
         "createSplit": "Tạo yêu cầu tách đơn",
         "createRenewal": "Tạo yêu cầu gia hạn",
         "createTermination": "Tạo yêu cầu chấm dứt",
+        "createComplaint": "Nộp đơn khiếu nại",
         "submit": "Nộp yêu cầu",
         "detail": "Chi tiết yêu cầu",
         "loadError": "Không thể tải thông tin yêu cầu",
@@ -743,6 +793,11 @@
             "WITHDRAWAL": "Rút đơn"
         },
         "renewal": {
+            "details": "Chi tiết gia hạn",
+            "renewalYears": "Thời hạn gia hạn",
+            "years": "năm",
+            "currentExpiration": "Ngày hết hạn hiện tại",
+            "newExpiration": "Ngày hết hạn mới",
             "notGranted": "Không thể gia hạn",
             "notGrantedDesc": "Yêu cầu gia hạn chỉ có thể tạo cho các đơn đã được cấp bằng. Trạng thái hiện tại: {{status}}",
             "renewTitle": "Gia hạn"
@@ -750,6 +805,7 @@
         "termination": {
             "details": "Chi tiết chấm dứt",
             "reason": "Lý do chấm dứt",
+            "effectiveDate": "Ngày hiệu lực",
             "notGranted": "Không thể chấm dứt",
             "notGrantedDesc": "Yêu cầu chấm dứt chỉ có thể tạo cho các đơn đã được cấp bằng. Trạng thái hiện tại: {{status}}",
             "terminateTitle": "Chấm dứt"
@@ -769,6 +825,7 @@
         "amendment": {
             "details": "Chi tiết sửa đổi",
             "section": "Phần sửa đổi",
+            "sectionsLabel": "Các mục bị ảnh hưởng",
             "sections": {
                 "BIBLIOGRAPHY": "Thông tin thư mục",
                 "SPECIFICATION": "Bản mô tả",

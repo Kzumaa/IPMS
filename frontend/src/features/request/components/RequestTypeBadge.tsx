@@ -16,6 +16,7 @@ const typeColors: Record<RequestType, string> = {
   COMPLAINT: 'bg-red-100 text-red-800',
   RENEWAL: 'bg-cyan-100 text-cyan-800',
   TERMINATION: 'bg-gray-100 text-gray-800',
+  WITHDRAWAL: 'bg-rose-100 text-rose-800',
 };
 
 const RequestTypeBadge: React.FC<RequestTypeBadgeProps> = ({ type, size = 'md' }) => {

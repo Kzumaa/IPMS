@@ -30,6 +30,8 @@ const getRequestTypeSlug = (type: string): string => {
     SPLIT: 'splits',
     WITHDRAWAL: 'withdrawals',
     COMPLAINT: 'complaints',
+    RENEWAL: 'renewals',
+    TERMINATION: 'terminations',
   };
   return slugs[type] || 'amendments';
 };
@@ -129,15 +131,6 @@ const RequestList: React.FC<RequestListProps> = ({
                     >
                       <span className="material-symbols-outlined !text-xl">visibility</span>
                     </Link>
-                    {request.can_edit && (
-                      <Link
-                        to={`/app/applications/${applicationId}/requests/${getRequestTypeSlug(request.type)}/${request.id}/edit`}
-                        className="p-1 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-                        title={t('common.edit')}
-                      >
-                        <span className="material-symbols-outlined !text-xl">edit</span>
-                      </Link>
-                    )}
                     {request.can_submit && onSubmit && (
                       <button
                         type="button"

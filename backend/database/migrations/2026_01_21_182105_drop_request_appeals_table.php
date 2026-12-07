@@ -19,7 +19,7 @@ return new class extends Migration
         // Note: This assumes the constraint name is 'chk_application_requests_type'
         // based on 2025_12_22_100000_create_application_requests_module.php
         
-        if (config('database.default') === 'pgsql') {
+        if (DB::getDriverName() !== 'sqlite') {
             DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
             DB::statement("ALTER TABLE application_requests ADD CONSTRAINT chk_application_requests_type CHECK (type IN ('AMENDMENT','ASSIGNMENT','LICENSE','SPLIT','CONVERSION','COMPLAINT','RENEWAL','TERMINATION','WITHDRAWAL'))");
         }
@@ -44,7 +44,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        if (config('database.default') === 'pgsql') {
+        if (DB::getDriverName() !== 'sqlite') {
             DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
             DB::statement("ALTER TABLE application_requests ADD CONSTRAINT chk_application_requests_type CHECK (type IN ('AMENDMENT','ASSIGNMENT','LICENSE','SPLIT','CONVERSION','APPEAL','COMPLAINT','RENEWAL','TERMINATION','WITHDRAWAL'))");
         }

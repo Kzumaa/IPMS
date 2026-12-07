@@ -21,6 +21,7 @@ export default function ApplicantDocumentViewer({ attachments, applicationId }: 
     // Fetch file URL when selected document changes
     useEffect(() => {
         let activeUrl: string | null = null;
+        let cancelled = false;
 
         const fetchFileUrl = async () => {
             if (!selectedDoc) {
@@ -40,13 +41,22 @@ export default function ApplicantDocumentViewer({ attachments, applicationId }: 
                 );
 
                 const blob = new Blob([response.data], { type: response.headers['content-type'] });
-                activeUrl = URL.createObjectURL(blob);
-                setFileUrl(activeUrl);
+                const objectUrl = URL.createObjectURL(blob);
+                if (cancelled) {
+                    URL.revokeObjectURL(objectUrl);
+                    return;
+                }
+                activeUrl = objectUrl;
+                setFileUrl(objectUrl);
             } catch (error) {
-                console.error('Failed to fetch file URL:', error);
-                setFileError('Failed to load file. Please try downloading instead.');
+                if (!cancelled) {
+                    console.error('Failed to fetch file URL:', error);
+                    setFileError('Failed to load file. Please try downloading instead.');
+                }
             } finally {
-                setLoadingFile(false);
+                if (!cancelled) {
+                    setLoadingFile(false);
+                }
             }
         };
 
@@ -56,6 +66,7 @@ export default function ApplicantDocumentViewer({ attachments, applicationId }: 
 
         // Cleanup function to revoke object URL
         return () => {
+            cancelled = true;
             if (activeUrl) {
                 URL.revokeObjectURL(activeUrl);
             }
@@ -166,6 +177,7 @@ export default function ApplicantDocumentViewer({ attachments, applicationId }: 
                 fileType={selectedDoc ? t(`application.attachmentTypes.${selectedDoc.attachment_type}`) : undefined}
                 isLoading={loadingFile}
                 error={fileError}
+                onDownload={selectedDoc ? () => handleDownload(selectedDoc) : undefined}
             />
         </>
     );

@@ -36,7 +36,28 @@ class SubstantiveExamService
             ]);
         }
 
-        return DB::transaction(function () use ($application, $result, $notes) {
+        $allowedStatuses = [
+            ApplicationStatus::PUBLISHED,
+            ApplicationStatus::SUB_EXAM_REQ,
+            ApplicationStatus::SUB_EXAM,
+            ApplicationStatus::WAITING_RESPONSE,
+        ];
+
+        if (!in_array($application->status, $allowedStatuses, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Substantive examination can only be performed on published or substantive-exam applications.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($application, $result, $notes, $allowedStatuses) {
+            $application = Application::lockForUpdate()->findOrFail($application->id);
+
+            if (!in_array($application->status, $allowedStatuses, true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Substantive examination can only be performed on published or substantive-exam applications.',
+                ]);
+            }
+
             // 1. Create Exam Record
             $record = $this->substantiveExamRecordRepository->create([
                 'application_id' => $application->id,
@@ -57,7 +78,8 @@ class SubstantiveExamService
             $updateData = ['status' => $status];
 
             // Calculate Expiry Date if GRANTED
-            if ($status === ApplicationStatus::GRANTED && $application->filing_date) {
+            if ($status === ApplicationStatus::GRANTED) {
+                $baseDate = $application->filing_date ?? now();
                 $years = match ($application->app_type) {
                     \App\Enums\AppType::PATENT => 20,
                     \App\Enums\AppType::UTILITY => 10,
@@ -66,7 +88,7 @@ class SubstantiveExamService
                 };
 
                 if ($years > 0) {
-                    $updateData['expiry_date'] = $application->filing_date->copy()->addYears($years)->toDateString();
+                    $updateData['expiry_date'] = $baseDate->copy()->addYears($years)->toDateString();
                 }
             }
 
@@ -74,6 +96,15 @@ class SubstantiveExamService
 
             // 3. Complete Assignment
             $this->assignmentRepository->completeAssignment($application->id, Auth::id());
+
+            // 4. Issue ProtectionTitle + MaintenanceSchedule + DecisionRecord on ACCEPTABLE
+            if ($result === 'ACCEPTABLE' && !$application->protectionTitle()->exists()) {
+                app(\App\Services\Decision\DecisionService::class)->recordDecision(
+                    $application->fresh(),
+                    'GRANT',
+                    $notes
+                );
+            }
 
             return $record;
         });

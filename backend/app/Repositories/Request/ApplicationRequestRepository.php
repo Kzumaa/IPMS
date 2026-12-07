@@ -32,10 +32,17 @@ class ApplicationRequestRepository implements ApplicationRequestRepositoryInterf
     {
         return ApplicationRequest::with([
             'amendment',
+            'amendment.pendingVersion',
+            'assignment',
+            'assignment.assignor',
+            'assignment.assignee',
             'license',
             'license.licensor',
             'license.licensees.licensee',
             'complaint',
+            'renewal',
+            'termination',
+            'withdrawal',
             'attachments',
             'attachments.file',
             'feeQuote',

@@ -113,15 +113,18 @@ class VersioningService
                 'original_filename' => $att->file?->filename,
                 'file_name' => $att->file?->filename,
                 'filename' => $att->file?->filename, // Add this for consistency
-                'page_count' => $att->page_count,
+                'page_count' => $att->file?->page_count,
                 'is_current' => $att->is_current,
             ])->toArray(),
 
             'priority_claims' => $application->priorityClaims->map(fn ($claim) => [
                 'id' => $claim->id,
+                'kind' => $claim->kind,
                 'country_code' => $claim->country_code,
-                'app_no' => $claim->app_no,
+                'number' => $claim->number,
+                'app_no' => $claim->number,
                 'filing_date' => $claim->filing_date?->toDateString(),
+                'agreement_name' => $claim->agreement_name,
             ])->toArray(),
 
             'ipc_classes' => $application->ipcClasses->map(fn ($ipc) => [

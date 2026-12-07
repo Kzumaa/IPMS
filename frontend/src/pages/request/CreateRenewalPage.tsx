@@ -93,7 +93,7 @@ const CreateRenewalPage: React.FC = () => {
               onSubmit={handleSubmit}
               onCancel={handleCancel}
               loading={loading}
-              currentExpirationDate={currentApplication?.expiration_date}
+              currentExpirationDate={currentApplication?.expiry_date ?? undefined}
             />
           </div>
         )}
