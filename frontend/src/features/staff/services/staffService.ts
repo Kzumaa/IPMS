@@ -110,17 +110,22 @@ export interface ComplaintResolutionRequest {
 }
 
 export interface ClassificationSummary {
-    application_id: number;
+    application_id?: number;
+    app_type?: string;
+    is_user_classified?: boolean;
+    total_classes?: number;
     ipc_classes: IpcClassInfo[];
     locarno_classes: LocarnoClassInfo[];
-    can_assign: boolean;
-    status: string;
+    can_assign?: boolean;
+    status?: string;
 }
 
 export interface IpcClassInfo {
     id?: number;
-    section: string;
-    class_code: string;
+    ipc_code?: string;
+    version?: string | null;
+    section?: string;
+    class_code?: string;
     subclass?: string | null;
     group?: string | null;
     subgroup?: string | null;
@@ -143,8 +148,8 @@ export interface LocarnoClassInfo {
 export interface ClassificationAssignRequest {
     ipc_classes?: Array<{
         ipc_code: string;
-        section: string;
-        class_code: string;
+        section?: string;
+        class_code?: string;
         subclass?: string;
         group?: string;
         subgroup?: string;

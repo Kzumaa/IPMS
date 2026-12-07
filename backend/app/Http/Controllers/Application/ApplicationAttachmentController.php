@@ -39,7 +39,7 @@ class ApplicationAttachmentController extends Controller
         $this->authorize('update', $application);
 
         $validated = $request->validate([
-            'file' => 'required|file|max:10240', // Max 10MB
+            'file' => 'required|file|max:10240|mimes:pdf,jpg,jpeg,png,webp,doc,docx,tif,tiff', // Max 10MB, safe document/image formats
             'doc_type' => 'required|string|in:FORM,DESCRIPTION,CLAIMS,ABSTRACT,DRAWINGS,ID_DESCRIPTION,ID_PHOTOS_SET,PRIORITY_DOC,POA,PAYMENT_RECEIPT,TRANSLATION,OTHER',
             'notes' => 'nullable|string',
         ]);
@@ -150,12 +150,25 @@ class ApplicationAttachmentController extends Controller
             abort(404, 'File not found in storage.');
         }
 
+        $safeFilename = preg_replace('/[^A-Za-z0-9._\-\s]/', '_', $file->filename ?: 'document');
+        $inlineAllowed = in_array($file->mime, [
+            'application/pdf',
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/gif',
+        ], true);
+        $disposition = $inlineAllowed ? 'inline' : 'attachment';
+
         // Return the file stream directly
         // This proxies the file through the backend, avoiding CORS issues with R2/S3
         return Storage::disk($disk)->response(
             $file->object_key,
-            $file->filename,
-            ['Content-Disposition' => 'inline; filename="' . $file->filename . '"']
+            $safeFilename,
+            [
+                'Content-Disposition' => $disposition . '; filename="' . $safeFilename . '"',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
         );
     }
 }

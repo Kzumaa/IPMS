@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Application;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ApplicationResource;
 use App\Models\Application;
+use App\Models\User;
 use App\Services\Application\ApplicationService;
 use App\Services\Examination\FormalityExamService;
 use App\Services\Examination\SubstantiveExamService;
@@ -40,6 +41,19 @@ class ApplicationController extends Controller
 
     public function index(Request $request)
     {
+        if (!$request->user() instanceof User) {
+            $perPage = (int) $request->input('per_page', 10);
+            return response()->json([
+                'data' => [],
+                'meta' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => max(1, $perPage),
+                    'total' => 0,
+                ],
+            ]);
+        }
+
         $validated = $request->validate([
             'status' => 'nullable|string',
             'app_type' => 'nullable|string|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
@@ -86,8 +100,13 @@ class ApplicationController extends Controller
      */
     public function grantedTitles()
     {
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            return response()->json(['data' => []]);
+        }
+
         $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords'])
-            ->where('created_by', Auth::id())
+            ->where('created_by', $user->id)
             ->where('status', ApplicationStatus::GRANTED)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -102,7 +121,12 @@ class ApplicationController extends Controller
      */
     public function licensedToMe()
     {
-        $userId = Auth::id();
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            return response()->json(['data' => []]);
+        }
+
+        $userId = $user->id;
 
         $applications = Application::with(['metrics', 'parties', 'substantiveExamRecords'])
             ->whereHas('requests', function ($query) use ($userId) {
@@ -130,6 +154,10 @@ class ApplicationController extends Controller
 
     public function store(Request $request)
     {
+        if (!$request->user() instanceof User) {
+            return response()->json(['message' => 'Only applicant accounts can create applications.'], 403);
+        }
+
         $validated = $request->validate([
             'app_type' => 'required|in:PATENT,UTILITY,INDUSTRIAL_DESIGN',
             'title' => 'required|string|max:1000',
@@ -332,7 +360,9 @@ class ApplicationController extends Controller
 
         $application = $this->applicationService->submitApplication($application);
 
-        return response()->json($application);
+        return response()->json([
+            'data' => new ApplicationResource($application->load(['metrics', 'parties', 'feeQuotes.request', 'feeQuotes.lines'])),
+        ]);
     }
 
     /**

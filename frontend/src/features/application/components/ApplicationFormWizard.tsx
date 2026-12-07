@@ -123,11 +123,13 @@ const ApplicationFormWizard: React.FC<ApplicationFormWizardProps> = ({
                 }))
                 : [],
             // Populate classification from backend arrays if available
-            ipc_classification: initialData?.ipc_classes?.[0]?.ipc_code || initialData?.ipc_classification || '',
+            ipc_classification: initialData?.ipc_classes?.[0]?.ipc_code || '',
             locarno_classification: initialData?.locarno_classes?.[0]
-                ? `${initialData.locarno_classes[0].class_no}-${initialData.locarno_classes[0].subclass_no}`
-                : (initialData?.locarno_classification || ''),
-            field_of_use: initialData?.locarno_classes?.[0]?.field_of_use || initialData?.field_of_use || '',
+                ? (initialData.locarno_classes[0].subclass_no
+                    ? `${initialData.locarno_classes[0].class_no}-${initialData.locarno_classes[0].subclass_no}`
+                    : initialData.locarno_classes[0].class_no)
+                : '',
+            field_of_use: initialData?.locarno_classes?.[0]?.field_of_use || '',
 
             // Populate SNTC info (State Budget Task)
             is_state_budget_task: !!(initialData?.sntc_info?.agency_name || initialData?.sntc_info?.project_name || initialData?.sntc_info?.project_code),

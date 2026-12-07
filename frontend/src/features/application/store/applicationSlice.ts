@@ -126,7 +126,9 @@ export const submitApplication = createAsyncThunk(
     async (id: number, { rejectWithValue }) => {
         try {
             const response = await applicationService.submitApplication(id);
-            return response.data;
+            return (response && typeof response === 'object' && 'data' in response && response.data)
+                ? response.data
+                : (response as unknown as import('../types/applicationTypes').Application);
         } catch (error: unknown) {
             const err = error as { response?: { data?: { message?: string } }; message?: string };
             return rejectWithValue(err.response?.data?.message || 'Không thể nộp đơn');

@@ -6,6 +6,7 @@ export interface Application {
   filing_number: string | null;
   app_type: AppType;
   title: string;
+  applicant_is_inventor?: boolean;
   // Note: abstract, description, claims are stored as file attachments
   // Use attachments with doc_type: ABSTRACT, DESCRIPTION, CLAIMS
   status: ApplicationStatus;
@@ -327,6 +328,7 @@ export interface ApplicationVersion {
   created_by: number;
   created_at: string;
   created_by_user?: User;
+  creator?: { id: number; name: string; email: string } | null;
 }
 
 export interface ApplicationSnapshot {
@@ -470,8 +472,18 @@ export interface PendingVersion {
 }
 
 export interface FieldChange {
-  old: unknown;
-  new: unknown;
+  old?: unknown;
+  new?: unknown;
+  added?: unknown[];
+  removed?: unknown[];
+  modified?: Array<{ old: unknown; new: unknown }>;
+  replaced?: Array<{
+    doc_type: string;
+    old_files?: Array<{ filename?: string; original_filename?: string }>;
+    new_files?: Array<{ filename?: string; original_filename?: string }>;
+    old_count?: number;
+    new_count?: number;
+  }>;
 }
 
 export interface PartyChanges {

@@ -158,6 +158,7 @@ export type BasicInfoFormData = z.infer<typeof basicInfoSchema>;
 export type PartiesFormData = z.infer<ReturnType<typeof getPartiesSchema>>;
 export type ProtectionTitlesFormData = z.infer<typeof protectionTitlesSchema>;
 export type PartyFormData = z.infer<typeof inventorSchema>;
+export type ApplicantFormData = z.infer<typeof partySchema>;
 export type ProtectionTitleFormData = z.infer<typeof protectionTitleSchema>;
 export type AttachmentFormData = z.infer<typeof attachmentSchema>;
 export type PriorityClaimFormData = z.infer<typeof priorityClaimSchema>;

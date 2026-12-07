@@ -130,7 +130,7 @@ const CreateWithdrawalPage: React.FC = () => {
               onCancel={handleCancel}
               loading={loading}
               applicationTitle={currentApplication?.title}
-              filingNumber={currentApplication?.filing_number}
+              filingNumber={currentApplication?.filing_number ?? undefined}
             />
           </div>
         )}

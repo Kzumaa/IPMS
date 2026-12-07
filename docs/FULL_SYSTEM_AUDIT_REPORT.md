@@ -15,9 +15,9 @@ Following the resolution of initial business-logic gaps (`GAP-01` through `GAP-1
 | Layer | Critical | High | Medium | Low | Total Grouped Findings |
 |---|---|---|---|---|---|
 | **Backend (`backend/`)** | 13 | 17 | 15 | 8 | 53 |
-| **Frontend (`frontend/`)** | 12 | 21 | 11 | 9 | 53 |
+| **Frontend (`frontend/`)** | 13 | 21 | 12 | 9 | 55 |
 
-*(Counts reflect distinct audit findings across sub-modules; several API contract mismatches appear in both layers from their respective sides.)*
+*(Counts reflect distinct audit findings across sub-modules; several API contract mismatches appear in both layers from their respective sides. Frontend build diagnostics were executed directly on Node `v24.21.0`: `tsc -b` reported 44 errors across 9 files, `vite build` failed on missing `react-is`, and `eslint . --quiet` reported 82 errors across 12 files.)*
 
 ---
 
@@ -266,11 +266,18 @@ Following the resolution of initial business-logic gaps (`GAP-01` through `GAP-1
 - **`FE-API-04` [Critical] Edit-Mode Amendment Data Loss & Priority Claim 500** (`useAmendmentTracking.ts:48-69`): Omits `applicant_is_inventor`, `publication_early_requested`, `pub_delay_months` (overwritten to `false`/`null` on approval) and sends missing `app_no` key on priority claims (`500` in BE).
 - **`FE-API-05` [Critical] `AmendmentEditor` Invalid DB `doc_type` & `role`** (`AmendmentEditor.tsx:287,471-473`): Permits `ASSIGNMENT`, `DECLARATION`, and `PartyType.ASSIGNEE`, all rejected by PostgreSQL CHECK constraints (`500`).
 - **`FE-API-06` [Critical] `downloadAttachment` Requests `blob` From JSON Endpoint** (`applicationService.ts:152-157`, `ApplicationAttachmentController.php:105-129`): Saves JSON response text as corrupted binary file.
-- **`FE-API-07` [Critical] TypeScript Strict Compile Errors**:
-  - `RequestTypeBadge.tsx:10-19`: `typeColors: Record<RequestType, string>` omits `WITHDRAWAL`.
-  - `ApplicationFormWizard.tsx:58-60,125-130`: reads 4 undeclared properties on `Application` (`applicant_is_inventor`, `ipc_classification`, `locarno_classification`, `field_of_use`).
-  - `VersionHistory.tsx:96,416,486-601`: unused `onViewVersion` param (TS6133) and accesses `.added`/`.removed`/`.modified`/`.replaced` on `FieldChange`.
-  - `CreateWithdrawalPage.tsx:133`: passes `string | null | undefined` to `filingNumber?: string`.
+- **`FE-API-07` [Critical] TypeScript Strict Compile Errors (`tsc -b`: 44 errors across 9 files)**:
+  - `ApplicationFormWizard.tsx` (`L59`, `L126`, `L129`, `L130` — 4 errors: `applicant_is_inventor`, `ipc_classification`, `locarno_classification`, `field_of_use` missing on `Partial<Application>`).
+  - `VersionHistory.tsx` (`L96`, `L416`, `L486-L606` — 31 errors: unused `onViewVersion` `TS6133` + 30 `TS2339` errors accessing `.added`/`.removed`/`.modified`/`.replaced` on `FieldChange`).
+  - `PartiesStep.tsx` (`L433`, `L494` — 2 errors: `TS2345` because `appendApplicant` expects required `email: string` and `phone: string`, incompatible with optional `string | null | undefined` after splitting `partySchema` vs `inventorSchema`).
+  - `ClassificationAssignmentModal.tsx` (`L50`, `L233` — 2 errors: unused `setRecalculateFees` `TS6133` and `ipc_code` missing on `IpcClassInfo` `TS2339`).
+  - `DashboardPage.tsx` (`L28` — 1 error: `inProgressStatuses` inferred as a narrow tuple without `: ApplicationStatus[]`, failing `.includes(app.status)` `TS2345`).
+  - `RequestTypeBadge.tsx` (`L10` — 1 error: `WITHDRAWAL` missing in `Record<RequestType, string>` `TS2741`).
+  - `RenewalForm.tsx` (`L17` — 1 error: unused `defaultValues` `TS6133`).
+  - `FeesPage.tsx` (`L38` — 1 error: unused `quotesError` `TS6133`).
+  - `CreateWithdrawalPage.tsx` (`L133` — 1 error: `string | null` not assignable to `string | undefined` `TS2322`).
+- **`FE-BLD-01` [Critical] Vite Production Bundle Fails on Unresolved `react-is` (`vite build`)** (`frontend/package.json`): Even when skipping `tsc -b`, `vite build` fails during Rollup bundling with `[vite]: Rollup failed to resolve import "react-is" from ".../node_modules/recharts/es6/util/ReactUtils.js"`. `recharts@3.7.0` imports `react-is`, which is missing from `frontend/package.json` under React 19 (and `npm ci` currently requires `--legacy-peer-deps` due to React 19 peer dependency conflicts).
+- **`FE-BLD-02` [Medium] ESLint Fails With 82 Errors Across 12 Files** (`npm run lint -- --quiet`): 73 `@typescript-eslint/no-explicit-any` errors (`VersionHistory.tsx`, `FormCombobox.tsx`, `authSlice.ts`, `RequestDetail.tsx`, `PendingVersionComparison.tsx`, `staffService.ts`, `staffSlice.ts`), 8 `@typescript-eslint/no-unused-vars` errors (`AmendmentEditor.tsx`, `AttachmentsStep.tsx`, `VersionHistory.tsx`, `RenewalForm.tsx`, `ClassificationAssignmentModal.tsx`, `PendingVersionComparison.tsx`, `FeesPage.tsx`), and 1 `@typescript-eslint/no-empty-object-type` error (`requestTypes.ts:173`).
 
 ### 2.2 Auth, Routing, Redux Store & Shared Infrastructure
 
@@ -349,7 +356,7 @@ Following the resolution of initial business-logic gaps (`GAP-01` through `GAP-1
 1. **Phase 1 — Critical Crashes, Schema/Seeders & Security**
    - Fix migration CHECK ordering, SQLite/PostgreSQL driver guards, `StaffSeeder::insertGetId()` & seeder idempotency, `files` local/S3/R2 configuration, `priority_claims.number` vs `app_no`, `application_versions.created_by`, and legacy `AmendmentService` `TypeError`.
    - Protect `/api/coze-token` and `GET /payments/status/{sessionId}`, sanitize file upload/preview (`Content-Disposition` & MIME whitelist), replace `eval()` in `QuoteGenerator::evalUnits()` with a safe parser, and fix Staff vs Applicant `Auth::id()` collision.
-   - Fix FE critical crashes & compile errors: `submitApplication`, `authService.loginStaff`, `ClassificationAssignmentModal`, `downloadAttachment`, `RequestTypeBadge`, `VersionHistory`, `ApplicationFormWizard`, and Redux store reset on logout.
+   - Fix FE critical crashes & compile/bundle errors: fix `submitApplication`, `authService.loginStaff`, `ClassificationAssignmentModal`, `downloadAttachment`, and Redux store reset on logout; resolve all 44 `tsc -b` errors across all 9 files (`ApplicationFormWizard`, `VersionHistory`, `PartiesStep`, `ClassificationAssignmentModal`, `DashboardPage`, `RequestTypeBadge`, `RenewalForm`, `FeesPage`, `CreateWithdrawalPage`) and add `react-is` to `frontend/package.json` so `npm run build` (`tsc -b && vite build`) passes cleanly with full type checking enabled.
 2. **Phase 2 — State Machine, Ownership & Workflow Integrity**
    - Enforce `status === DRAFT` across all applicant draft mutation endpoints; enforce state/payment guards across Examination, Decision, and Request approval endpoints (wrapping `RequestExaminationRecord` in transactions).
    - Sync `applications.created_by` in `AssignmentService::applyApprovalChanges()` and restore `whereNull('valid_to')` in `ApplicationPolicy::view()`.
@@ -362,4 +369,4 @@ Following the resolution of initial business-logic gaps (`GAP-01` through `GAP-1
    - Fix Wizard Steps 1–3 (`handleSaveDraft`, `app_type` switching, array `.root` errors, `applicant_is_inventor` hydration, `.unwrap()` error handling, `ReviewStep` number formatting).
 4. **Phase 4 — Staff Portal Polish, i18n Parity & Cleanup**
    - Fix `axiosClient` HTTP 400 error propagation, staff pagination double-fetches & filter queries, document viewer Blob leaks/clipping, and `PendingVersionComparison` / `RequestDetail` displays.
-   - Resolve `request.amendment.sections` collision, complete `en` & `vi` translations across all statuses and components, and remove debug logs/dead files.
+   - Resolve `request.amendment.sections` collision, complete `en` & `vi` translations across all statuses and components, resolve all 82 ESLint errors so `npm run lint` exits cleanly with 0 errors, and remove debug logs/dead files.

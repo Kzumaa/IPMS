@@ -26,10 +26,19 @@ class StaffSeeder extends Seeder
             'address' => "Staff",
         ];
 
-        $id = DB::table('authority_orgs')->insert($org);
+        $existingOrg = DB::table('authority_orgs')
+            ->where('name', $org['name'])
+            ->first();
+
+        $id = $existingOrg
+            ? $existingOrg->id
+            : DB::table('authority_orgs')->insertGetId($org);
 
         $staff['org_id'] = $id;
 
-        DB::table('authority_staff')->insert($staff);
+        DB::table('authority_staff')->updateOrInsert(
+            ['email' => $staff['email']],
+            $staff
+        );
     }
 }

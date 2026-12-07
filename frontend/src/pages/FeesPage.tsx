@@ -231,6 +231,12 @@ const FeesPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
+      {quotesError && (
+        <div className="mb-4 p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 flex items-center gap-2 text-red-700 dark:text-red-300 text-sm">
+          <span className="material-symbols-outlined !text-lg">error</span>
+          <span>{quotesError}</span>
+        </div>
+      )}
       <div className="border-b border-slate-200 dark:border-slate-700 mb-6">
         <nav className="-mb-px flex space-x-8">
           <button

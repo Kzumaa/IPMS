@@ -21,15 +21,17 @@ class CozeAuthController extends Controller
     public function getToken(): JsonResponse
     {
         // 1. Load Configurations
-        $clientId = env('COZE_CLIENT_ID');
-        $keyId = env('COZE_KEY_ID');
-        $pemPath = base_path(env('COZE_PRIVATE_KEY_PATH'));
+        $clientId = config('services.coze.client_id');
+        $keyId = config('services.coze.key_id');
+        $keyRelPath = config('services.coze.private_key_path');
 
-        if (!$clientId || !$keyId) {
+        if (!$clientId || !$keyId || !is_string($keyRelPath) || trim($keyRelPath) === '') {
             return response()->json(['error' => 'Coze credentials not configured'], 500);
         }
 
-        if (!file_exists($pemPath)) {
+        $pemPath = base_path($keyRelPath);
+
+        if (!is_file($pemPath)) {
             return response()->json(['error' => 'Private key not found'], 500);
         }
 

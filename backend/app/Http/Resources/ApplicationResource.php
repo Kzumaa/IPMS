@@ -46,6 +46,7 @@ class ApplicationResource extends JsonResource
             'registration_number' => $this->app_no, // Fallback since ProtectionTitle is unused
             'app_type' => $this->app_type,
             'title' => $this->title,
+            'applicant_is_inventor' => (bool) $this->applicant_is_inventor,
             'abstract' => null, // Stored as attachment (doc_type: ABSTRACT)
             'description' => null, // Stored as attachment (doc_type: DESCRIPTION)
             'claims' => null, // Stored as attachment (doc_type: CLAIMS)

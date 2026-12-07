@@ -428,13 +428,13 @@ class AmendmentVersionService
 
         $currentByKey = [];
         foreach ($current as $claim) {
-            $key = $claim['country_code'] . '_' . $claim['app_no'];
+            $key = ($claim['country_code'] ?? '') . '_' . ($claim['number'] ?? $claim['app_no'] ?? '');
             $currentByKey[$key] = $claim;
         }
 
         $proposedByKey = [];
         foreach ($proposed as $claim) {
-            $key = $claim['country_code'] . '_' . $claim['app_no'];
+            $key = ($claim['country_code'] ?? '') . '_' . ($claim['number'] ?? $claim['app_no'] ?? '');
             $proposedByKey[$key] = $claim;
         }
 
@@ -557,11 +557,18 @@ class AmendmentVersionService
         // Create new claims from proposed data
         foreach ($proposedClaims as $claimData) {
             $application->priorityClaims()->create([
-                'country_code' => $claimData['country_code'],
-                'app_no' => $claimData['app_no'],
+                'kind' => $claimData['kind'] ?? 'PARIS',
+                'country_code' => $claimData['country_code'] ?? '',
+                'number' => $claimData['number'] ?? $claimData['app_no'] ?? '',
                 'filing_date' => $claimData['filing_date'],
+                'agreement_name' => $claimData['agreement_name'] ?? null,
             ]);
         }
+
+        $application->metrics?->update([
+            'priority_count' => count($proposedClaims),
+            'has_priority' => count($proposedClaims) > 0,
+        ]);
     }
 
     private function applyMetricsChanges(Application $application, array $metricsData): void

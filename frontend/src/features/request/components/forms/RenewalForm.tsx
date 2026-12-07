@@ -30,6 +30,7 @@ const RenewalForm: React.FC<RenewalFormProps> = ({
     resolver: zodResolver(renewalSchema),
     defaultValues: {
       renewal_years: 5, // Fixed 5 years for ID
+      ...defaultValues,
     },
   });
 

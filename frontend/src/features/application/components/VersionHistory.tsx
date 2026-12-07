@@ -133,12 +133,12 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
     });
   };
 
-  const handleCompare = () => {
-    if (selectedVersions.length === 2 && onCompareVersions) {
-      const [versionA, versionB] = selectedVersions.sort((a, b) => a - b);
-      onCompareVersions(versionA, versionB);
-    }
-  };
+    const handleCompare = () => {
+        if (selectedVersions.length === 2 && onCompareVersions) {
+            const [versionA, versionB] = [...selectedVersions].sort((a, b) => a - b);
+            onCompareVersions(versionA, versionB);
+        }
+    };
 
   if (loading) {
     return (
@@ -259,7 +259,10 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                           ? 'bg-green-50 dark:bg-green-900/20'
                           : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
-                      onClick={() => setViewingVersion(version)}
+                      onClick={() => {
+                        setViewingVersion(version);
+                        onViewVersion?.(version);
+                      }}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -299,10 +302,14 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                         </p>
                       )}
 
-                      {version.created_by_user && (
+                      {(version.creator || version.created_by_user) && (
                         <p className="text-xs text-slate-500 dark:text-slate-500 mt-1">
                           {t('version.createdBy', 'Created by {{name}}', {
-                            name: version.created_by_user.name || version.created_by_user.email,
+                            name:
+                              version.creator?.name ||
+                              version.creator?.email ||
+                              version.created_by_user?.name ||
+                              version.created_by_user?.email,
                           })}
                         </p>
                       )}
@@ -387,13 +394,16 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                     </p>
                   </div>
                 )}
-                {viewingVersion.created_by_user && (
+                {(viewingVersion.creator || viewingVersion.created_by_user) && (
                   <div>
                     <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       {t('version.createdBy', 'Created By')}
                     </h4>
                     <p className="text-sm text-slate-900 dark:text-white">
-                      {viewingVersion.created_by_user.name || viewingVersion.created_by_user.email}
+                      {viewingVersion.creator?.name ||
+                        viewingVersion.creator?.email ||
+                        viewingVersion.created_by_user?.name ||
+                        viewingVersion.created_by_user?.email}
                     </p>
                   </div>
                 )}
@@ -572,8 +582,8 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                 <ul className="list-disc list-inside ml-2 mt-1 text-slate-600 dark:text-slate-400">
                                   {change.added.map((doc: any, idx: number) => (
                                     <li key={idx}>
-                                      {doc.filename || doc.doc_type || 'Document'}
-                                      {doc.doc_type && doc.filename && ` (${doc.doc_type})`}
+                                      {doc.filename || doc.original_filename || doc.doc_type || 'Document'}
+                                      {doc.doc_type && (doc.filename || doc.original_filename) && ` (${doc.doc_type})`}
                                     </li>
                                   ))}
                                 </ul>
@@ -589,8 +599,8 @@ const VersionHistory: React.FC<VersionHistoryProps> = ({
                                 <ul className="list-disc list-inside ml-2 mt-1 text-slate-600 dark:text-slate-400">
                                   {change.removed.map((doc: any, idx: number) => (
                                     <li key={idx} className="line-through">
-                                      {doc.filename || doc.doc_type || 'Document'}
-                                      {doc.doc_type && doc.filename && ` (${doc.doc_type})`}
+                                      {doc.filename || doc.original_filename || doc.doc_type || 'Document'}
+                                      {doc.doc_type && (doc.filename || doc.original_filename) && ` (${doc.doc_type})`}
                                     </li>
                                   ))}
                                 </ul>

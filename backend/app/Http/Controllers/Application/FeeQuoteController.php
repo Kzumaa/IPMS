@@ -8,6 +8,7 @@ use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Application;
 use App\Models\FeeQuote;
+use App\Models\User;
 use App\Services\Fee\QuoteGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,12 @@ class FeeQuoteController extends Controller
      */
     public function myFeeQuotes(Request $request): JsonResponse
     {
-        $userId = Auth::id();
+        $user = $request->user();
+        if (!$user instanceof User) {
+            return response()->json(['data' => []]);
+        }
+
+        $userId = $user->id;
 
         $quotes = FeeQuote::with(['application', 'request', 'lines'])
             ->whereHas('application', fn($q) => $q->where('created_by', $userId))
@@ -99,13 +105,34 @@ class FeeQuoteController extends Controller
             'currency' => ['nullable', 'string', 'max:10'],
         ]);
         $app = Application::with(['metrics', 'ipcClasses', 'locarnoClasses'])->findOrFail($applicationId);
-        $this->authorize('view', $app);
+        $this->authorize('update', $app);
+
+        if (in_array($app->status, [
+            ApplicationStatus::GRANTED,
+            ApplicationStatus::TERMINATED,
+            ApplicationStatus::WITHDRAWN,
+        ], true)) {
+            return response()->json([
+                'message' => 'Cannot generate an application fee quote for a finalized or terminal application.',
+            ], 400);
+        }
+
+        $hasPaidAppQuote = $app->feeQuotes()
+            ->whereNull('request_id')
+            ->where('status', 'PAID')
+            ->exists();
+
+        if ($hasPaidAppQuote) {
+            return response()->json([
+                'message' => 'This application already has a paid fee quote.',
+            ], 400);
+        }
 
         $quoteStatus = $app->status === ApplicationStatus::DRAFT ? 'DRAFT' : 'PENDING';
         $quote = app(QuoteGenerator::class)->generate(
             $app,
             (string) $request->string('law_version'),
-            (string) $request->string('currency', 'VND'),
+            'VND',
             $quoteStatus
         );
         return response()->json(['data' => $quote->load('lines')]);

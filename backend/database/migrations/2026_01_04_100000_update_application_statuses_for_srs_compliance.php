@@ -16,6 +16,12 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Only drop CHECK constraints before updating rows so status transitions never violate the old constraint
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
+            DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
+        }
+
         // Update existing REFUSED records to DECLINED
         DB::table('applications')
             ->where('status', 'REFUSED')
@@ -31,12 +37,14 @@ return new class extends Migration
             ->where('status', 'APPEAL_EXAMINING')
             ->update(['status' => 'CHECKING_COMPLAINT']);
 
+        // Migrate legacy APPEAL requests to COMPLAINT before tightening request type constraint
+        DB::table('application_requests')
+            ->where('type', 'APPEAL')
+            ->update(['type' => 'COMPLAINT']);
+
         // Only update CHECK constraints for non-SQLite databases
         // SQLite doesn't support adding/dropping constraints on existing tables
         if (DB::getDriverName() !== 'sqlite') {
-            // Drop the existing CHECK constraint
-            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
-
             // Add the new CHECK constraint with all valid statuses
             DB::statement("
                 ALTER TABLE applications
@@ -60,7 +68,6 @@ return new class extends Migration
             ");
 
             // Update request types CHECK constraint to include new types
-            DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
             DB::statement("
                 ALTER TABLE application_requests
                 ADD CONSTRAINT chk_application_requests_type
@@ -83,6 +90,12 @@ return new class extends Migration
      */
     public function down(): void
     {
+        // Drop CHECK constraints before reverting rows so status updates don't violate the new constraint
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
+            DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
+        }
+
         // Revert DECLINED back to REFUSED
         DB::table('applications')
             ->where('status', 'DECLINED')
@@ -110,9 +123,6 @@ return new class extends Migration
 
         // Only update CHECK constraints for non-SQLite databases
         if (DB::getDriverName() !== 'sqlite') {
-            // Drop the new CHECK constraint
-            DB::statement("ALTER TABLE applications DROP CONSTRAINT IF EXISTS chk_applications_status");
-
             // Restore the old CHECK constraint
             DB::statement("
                 ALTER TABLE applications
@@ -134,7 +144,6 @@ return new class extends Migration
             ");
 
             // Restore old request types CHECK constraint
-            DB::statement("ALTER TABLE application_requests DROP CONSTRAINT IF EXISTS chk_application_requests_type");
             DB::statement("
                 ALTER TABLE application_requests
                 ADD CONSTRAINT chk_application_requests_type

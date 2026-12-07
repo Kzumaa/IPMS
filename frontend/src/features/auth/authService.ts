@@ -29,7 +29,7 @@ const authService = {
         return {
             ...response.data,
             user: {
-                ...response.data.user,
+                ...(response.data.staff || response.data.user),
                 role: 'staff',
             },
         };

@@ -3,7 +3,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { FormInput, FormSelect } from '../forms';
 import { PartyType, AppType } from '../../types/enums';
-import type { PartiesFormData, PartyFormData } from '../../schemas/applicationSchemas';
+import type { ApplicantFormData, PartiesFormData, PartyFormData } from '../../schemas/applicationSchemas';
 import type { UserSearchResult } from '../../types/applicationTypes';
 import { applicationService } from '../../services/applicationService';
 
@@ -398,7 +398,7 @@ const PartiesStep: React.FC<PartiesStepProps> = ({
     const canAddMoreApplicants = applicantFields.length < (MAX_ADDITIONAL_APPLICANTS + 1);
     const canAddMoreInventors = inventorFields.length < MAX_INVENTORS;
 
-    const defaultParty: PartyFormData = {
+    const defaultParty: ApplicantFormData = {
         party_type: PartyType.APPLICANT,
         name: '',
         address: '',
@@ -415,7 +415,7 @@ const PartiesStep: React.FC<PartiesStepProps> = ({
     const handleUserSelect = (user: UserSearchResult) => {
         if (!canAddMoreApplicants) return;
 
-        const newApplicant: PartyFormData = {
+        const newApplicant: ApplicantFormData = {
             party_type: PartyType.APPLICANT,
             name: user.full_name,
             address: user.address || '',

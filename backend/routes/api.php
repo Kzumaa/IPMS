@@ -229,6 +229,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // User search (for adding co-applicants)
     Route::get('/users/search', [AuthController::class, 'searchByEmail']);
+
+    // Coze AI token (authenticated + rate-limited)
+    Route::get('/coze-token', [CozeAuthController::class, 'getToken'])
+        ->middleware('throttle:30,1');
 });
 
 
@@ -244,6 +248,3 @@ Route::prefix('auth/staff')->group(function () {
 
 // Stripe webhook (no auth required - signature verified in controller)
 Route::post('/webhooks/stripe', [StripeWebhookController::class, 'handle']);
-
-// Coze AI token (no auth required - for frontend SDK initialization)
-Route::get('/coze-token', [CozeAuthController::class, 'getToken']);

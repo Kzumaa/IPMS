@@ -113,6 +113,18 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
         setLocarnoClasses(locarnoClasses.filter((_, i) => i !== index));
     };
 
+    const formatIpcCode = (ipc: IpcClassInfo): string => {
+        if (ipc.ipc_code && ipc.ipc_code.trim()) {
+            return ipc.ipc_code.trim();
+        }
+        const base = `${ipc.section || ''}${ipc.class_code || ''}${ipc.subclass || ''}`;
+        if (!ipc.group) {
+            return base.trim();
+        }
+        const suffix = ipc.subgroup ? `${ipc.group}/${ipc.subgroup}` : ipc.group;
+        return `${base} ${suffix}`.trim();
+    };
+
     const handleSubmit = async () => {
         try {
             setLoading(true);
@@ -124,14 +136,12 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
 
             if (!isDesign) {
                 data.ipc_classes = ipcClasses.map(ipc => {
-                    // Construct full IPC code from parts
-                    // Format: Section Class Subclass Group/Subgroup (e.g., A01B 1/00)
-                    const fullCode = `${ipc.section}${ipc.class_code}${ipc.subclass || ''} ${ipc.group || ''}/${ipc.subgroup || ''}`.trim();
+                    const fullCode = formatIpcCode(ipc);
 
                     return {
                         ipc_code: fullCode,
-                        section: ipc.section,
-                        class_code: ipc.class_code,
+                        section: ipc.section || undefined,
+                        class_code: ipc.class_code || undefined,
                         subclass: ipc.subclass || undefined,
                         group: ipc.group || undefined,
                         subgroup: ipc.subgroup || undefined,
@@ -421,10 +431,7 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
                                                     key={index}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300"
                                                 >
-                                                    {ipc.section}{ipc.class_code}
-                                                    {ipc.subclass && `.${ipc.subclass}`}
-                                                    {ipc.group && `/${ipc.group}`}
-                                                    {ipc.subgroup && `:${ipc.subgroup}`}
+                                                    {formatIpcCode(ipc)}
                                                     <button
                                                         type="button"
                                                         onClick={() => handleRemoveIpc(index)}
@@ -456,6 +463,24 @@ const ClassificationAssignmentModal: React.FC<ClassificationAssignmentModalProps
                                         </p>
                                     </div>
                                 )}
+
+                                {/* Fee recalculation toggle */}
+                                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/40 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={recalculateFees}
+                                        onChange={(e) => setRecalculateFees(e.target.checked)}
+                                        className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                    />
+                                    <div>
+                                        <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
+                                            {t('staff.classification.recalculateFees', 'Recalculate application fees')}
+                                        </span>
+                                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                            {t('staff.classification.recalculateFeesDesc', 'Update fee quote if classification changes affect fees')}
+                                        </span>
+                                    </div>
+                                </label>
 
                                 {/* Error message */}
                                 {error && (

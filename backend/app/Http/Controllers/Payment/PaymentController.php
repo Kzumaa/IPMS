@@ -11,6 +11,7 @@ use App\Models\Application;
 use App\Models\FeeQuote;
 use App\Models\MaintenanceSchedule;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\Payment\PaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,14 @@ class PaymentController extends Controller
     public function __construct(
         private readonly PaymentService $paymentService
     ) {}
+
+    private function isOwner(Request $request, ?Application $application): bool
+    {
+        $user = $request->user();
+        return $application !== null
+            && $user instanceof User
+            && $application->created_by === $user->id;
+    }
 
     /**
      * Create checkout session for application/request fees.
@@ -53,9 +62,9 @@ class PaymentController extends Controller
             ], 400);
         }
 
-        // Authorization check - user must own the application
+        // Authorization check - user must be an applicant who owns the application
         $application = $feeQuote->application;
-        if ($application->created_by !== $request->user()->id) {
+        if (!$this->isOwner($request, $application)) {
             return response()->json([
                 'error' => 'You are not authorized to pay for this application',
             ], 403);
@@ -99,8 +108,8 @@ class PaymentController extends Controller
         }
 
         // Authorization check (created_by column)
-        $application = $schedule->protectionTitle->application;
-        if ($application->created_by !== $request->user()->id) {
+        $application = $schedule->protectionTitle?->application;
+        if (!$this->isOwner($request, $application)) {
             return response()->json([
                 'error' => 'You are not authorized to pay for this maintenance fee',
             ], 403);
@@ -122,8 +131,22 @@ class PaymentController extends Controller
      * Get payment status by session ID.
      * This endpoint also verifies with Stripe and syncs the status if needed.
      */
-    public function status(string $sessionId): JsonResponse
+    public function status(Request $request, string $sessionId): JsonResponse
     {
+        $existingPayment = Payment::with('application')->byStripeSession($sessionId)->first();
+
+        if (!$existingPayment) {
+            return response()->json([
+                'error' => 'Payment not found',
+            ], 404);
+        }
+
+        if (!$this->isOwner($request, $existingPayment->application) && !$request->user()?->isStaff()) {
+            return response()->json([
+                'error' => 'You are not authorized to view this payment',
+            ], 403);
+        }
+
         // Verify with Stripe and sync status if payment is still pending
         $payment = $this->paymentService->verifyAndSyncPaymentStatus($sessionId);
 
@@ -144,6 +167,12 @@ class PaymentController extends Controller
     public function myPayments(Request $request): JsonResponse
     {
         $user = $request->user();
+
+        if (!$user instanceof User) {
+            return response()->json([
+                'data' => [],
+            ]);
+        }
 
         // Get all application IDs for the current user (created_by column)
         $applicationIds = Application::where('created_by', $user->id)
@@ -167,7 +196,7 @@ class PaymentController extends Controller
         $application = Application::findOrFail($applicationId);
 
         // Authorization check (created_by column)
-        if ($application->created_by !== $request->user()->id && !$request->user()->isStaff()) {
+        if (!$this->isOwner($request, $application) && !$request->user()?->isStaff()) {
             return response()->json([
                 'error' => 'You are not authorized to view these payments',
             ], 403);
@@ -191,7 +220,7 @@ class PaymentController extends Controller
         $payment = Payment::with(['feeQuote', 'application'])->findOrFail($id);
 
         // Authorization check (created_by column)
-        if ($payment->application->created_by !== $request->user()->id && !$request->user()->isStaff()) {
+        if (!$this->isOwner($request, $payment->application) && !$request->user()?->isStaff()) {
             return response()->json([
                 'error' => 'You are not authorized to view this payment',
             ], 403);

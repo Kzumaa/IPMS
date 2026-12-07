@@ -150,7 +150,7 @@ export const applicationService = {
     },
 
     async downloadAttachment(applicationId: number, attachmentId: number): Promise<Blob> {
-        const response = await axiosClient.get(`${BASE_URL}/${applicationId}/attachments/${attachmentId}/download`, {
+        const response = await axiosClient.get(`${BASE_URL}/${applicationId}/attachments/${attachmentId}/preview`, {
             responseType: 'blob',
         });
         return response.data;

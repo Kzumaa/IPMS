@@ -142,8 +142,8 @@ class AmendmentService extends BaseRequestService
                     'id' => $a->id,
                     'doc_type' => $a->doc_type,
                     'file_id' => $a->file_id,
-                    'original_filename' => $a->file?->filename ?? $a->original_filename,
-                    'page_count' => $a->page_count,
+                    'original_filename' => $a->file?->filename,
+                    'page_count' => $a->file?->page_count,
                 ])
                 ->toArray();
 
@@ -279,7 +279,7 @@ class AmendmentService extends BaseRequestService
             $this->versioningService->createVersionFromAmendment(
                 $application,
                 $request,
-                $request->processed_by
+                $request->created_by ?? $application->created_by
             );
         }
 
@@ -364,8 +364,18 @@ class AmendmentService extends BaseRequestService
     /**
      * Map amendment section to document type.
      */
-    private function sectionToDocType(AmendmentSection $section): ?string
+    private function sectionToDocType(AmendmentSection|array|string|null $section): ?string
     {
+        if (is_array($section)) {
+            $section = $section[0] ?? null;
+        }
+        if (is_string($section)) {
+            $section = AmendmentSection::tryFrom($section);
+        }
+        if (!$section instanceof AmendmentSection) {
+            return null;
+        }
+
         return match ($section) {
             AmendmentSection::SPECIFICATION => 'DESCRIPTION',
             AmendmentSection::CLAIMS => 'CLAIMS',

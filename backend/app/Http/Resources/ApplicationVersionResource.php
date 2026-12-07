@@ -22,6 +22,7 @@ class ApplicationVersionResource extends JsonResource
             'version_number' => $this->version_number,
             'amendment_request_id' => $this->amendment_request_id,
             'change_summary' => $this->change_summary,
+            'field_changes' => $this->field_changes,
             'snapshot_data' => $this->snapshot_data,
             'created_by' => $this->created_by,
             'creator' => $this->whenLoaded('creator', fn () => [

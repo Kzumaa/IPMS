@@ -42,4 +42,10 @@ return [
         'currency' => env('STRIPE_CURRENCY', 'vnd'),
     ],
 
+    'coze' => [
+        'client_id' => env('COZE_CLIENT_ID'),
+        'key_id' => env('COZE_KEY_ID'),
+        'private_key_path' => env('COZE_PRIVATE_KEY_PATH'),
+    ],
+
 ];
