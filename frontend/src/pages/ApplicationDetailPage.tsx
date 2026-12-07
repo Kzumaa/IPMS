@@ -133,8 +133,6 @@ const ApplicationDetailPage: React.FC = () => {
     );
   }
 
-  console.log(currentApplication);
-
   const applicants = parties.filter((p) => p.party_type === "APPLICANT");
   const inventors = parties.filter((p) => p.party_type === "INVENTOR");
   const representatives = parties.filter(
@@ -313,7 +311,7 @@ const ApplicationDetailPage: React.FC = () => {
                       {currentApplication.priority_claims.map((claim, index) => (
                         <div key={index}>
                           <span className="font-medium">
-                            {claim.kind ? t(`application.steps.priority.types.${claim.kind.toLowerCase().replace('_', '')}`, claim.kind) : '-'}
+                            {claim.kind ? t(`application.steps.priority.types.${claim.kind.toLowerCase()}`, claim.kind) : '-'}
                           </span>
                           {": "}
                           {claim.number} ({claim.country_code}) - {formatDate(claim.filing_date)}

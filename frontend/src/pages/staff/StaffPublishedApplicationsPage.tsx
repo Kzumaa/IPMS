@@ -8,13 +8,14 @@ import { Link } from 'react-router-dom';
 export default function StaffPublishedApplicationsPage() {
     const { t } = useTranslation();
     const dispatch = useAppDispatch();
-    const { allApplications, applicationsLoading, applicationsError, currentPage, totalPages, total } = useAppSelector(
+    const { allApplications, applicationsLoading, applicationsError, totalPages, total } = useAppSelector(
         (state) => state.staff
     );
 
     const [statusFilter, setStatusFilter] = useState<string>('');
     const [typeFilter, setTypeFilter] = useState<string>('');
     const [searchQuery, setSearchQuery] = useState<string>('');
+    const [page, setPage] = useState<number>(1);
 
     // Pre-defined list of published statuses to filter the dropdown if desired, 
     // but the backend will filter the actual results.
@@ -34,30 +35,21 @@ export default function StaffPublishedApplicationsPage() {
             status: statusFilter || undefined,
             app_type: typeFilter || undefined,
             search: searchQuery || undefined,
-            page: currentPage,
+            page,
             per_page: 15,
             published_only: true, // Force published only
         };
 
         dispatch(fetchAllApplications(params));
-    }, [dispatch, statusFilter, typeFilter, searchQuery, currentPage]);
+    }, [dispatch, statusFilter, typeFilter, searchQuery, page]);
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        // Search will trigger via useEffect
+        setPage(1);
     };
 
-    const handlePageChange = (page: number) => {
-        const params = {
-            status: statusFilter || undefined,
-            app_type: typeFilter || undefined,
-            search: searchQuery || undefined,
-            page: page,
-            per_page: 15,
-            published_only: true,
-        };
-
-        dispatch(fetchAllApplications(params));
+    const handlePageChange = (newPage: number) => {
+        setPage(newPage);
     };
 
     return (
@@ -79,7 +71,10 @@ export default function StaffPublishedApplicationsPage() {
                             placeholder={t('staff.applications.searchPlaceholder')}
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPage(1);
+                            }}
                         />
                     </form>
 
@@ -87,7 +82,10 @@ export default function StaffPublishedApplicationsPage() {
                     <select
                         className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
+                        onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setPage(1);
+                        }}
                     >
                         <option value="">{t('staff.applications.allStatuses')}</option>
                         {publishedStatusOptions.map((status) => (
@@ -101,7 +99,10 @@ export default function StaffPublishedApplicationsPage() {
                     <select
                         className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                         value={typeFilter}
-                        onChange={(e) => setTypeFilter(e.target.value)}
+                        onChange={(e) => {
+                            setTypeFilter(e.target.value);
+                            setPage(1);
+                        }}
                     >
                         <option value="">{t('staff.applications.allTypes')}</option>
                         {Object.keys(AppTypeLabels).map((type) => (
@@ -189,18 +190,18 @@ export default function StaffPublishedApplicationsPage() {
                             </div>
                             <div className="flex gap-2">
                                 <button
-                                    onClick={() => handlePageChange(currentPage - 1)}
-                                    disabled={currentPage === 1}
+                                    onClick={() => handlePageChange(page - 1)}
+                                    disabled={page === 1}
                                     className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                                 >
                                     {t('staff.applications.previous')}
                                 </button>
                                 <span className="px-4 py-2 text-sm text-gray-600">
-                                    {t('staff.applications.page', { current: currentPage, total: totalPages })}
+                                    {t('staff.applications.page', { current: page, total: totalPages })}
                                 </span>
                                 <button
-                                    onClick={() => handlePageChange(currentPage + 1)}
-                                    disabled={currentPage === totalPages}
+                                    onClick={() => handlePageChange(page + 1)}
+                                    disabled={page === totalPages}
                                     className="px-4 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
                                 >
                                     {t('staff.applications.next')}

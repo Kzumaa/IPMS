@@ -9,6 +9,7 @@ import {
     refuseRequest,
     resolveComplaint,
     clearCurrentRequest,
+    clearError,
 } from '@/features/staff/store/staffSlice';
 import { RequestStatusBadge, RequestTypeBadge } from '@/features/request/components';
 import type { RequestType, RequestStatus } from '@/features/request/types/enums';
@@ -19,7 +20,7 @@ export default function StaffRequestDetailPage() {
     const { requestId } = useParams<{ requestId: string }>();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
-    const { currentRequest, requestsLoading, requestsError, examinationLoading } = useAppSelector(
+    const { currentRequest, requestsLoading, requestsError, examinationLoading, examinationError } = useAppSelector(
         (state) => state.staff
     );
 
@@ -30,11 +31,13 @@ export default function StaffRequestDetailPage() {
     const [showComplaintModal, setShowComplaintModal] = useState(false);
 
     useEffect(() => {
+        dispatch(clearError());
         if (requestId) {
             dispatch(fetchRequest(parseInt(requestId, 10)));
         }
         return () => {
             dispatch(clearCurrentRequest());
+            dispatch(clearError());
         };
     }, [dispatch, requestId]);
 
@@ -45,29 +48,35 @@ export default function StaffRequestDetailPage() {
 
     const handleApprove = async () => {
         if (!currentRequest) return;
-        await dispatch(approveRequest({ requestId: currentRequest.id, notes: notes || undefined }));
-        setShowApproveModal(false);
-        setNotes('');
-        navigate('/staff/requests');
+        const result = await dispatch(approveRequest({ requestId: currentRequest.id, notes: notes || undefined }));
+        if (approveRequest.fulfilled.match(result)) {
+            setShowApproveModal(false);
+            setNotes('');
+            navigate('/staff/requests');
+        }
     };
 
     const handleRefuse = async () => {
-        if (!currentRequest || !notes) return;
-        await dispatch(refuseRequest({ requestId: currentRequest.id, notes }));
-        setShowRefuseModal(false);
-        setNotes('');
-        navigate('/staff/requests');
+        if (!currentRequest || !notes.trim()) return;
+        const result = await dispatch(refuseRequest({ requestId: currentRequest.id, notes: notes.trim() }));
+        if (refuseRequest.fulfilled.match(result)) {
+            setShowRefuseModal(false);
+            setNotes('');
+            navigate('/staff/requests');
+        }
     };
 
     const handleResolveComplaint = async () => {
         if (!currentRequest) return;
-        await dispatch(resolveComplaint({
+        const result = await dispatch(resolveComplaint({
             requestId: currentRequest.id,
             data: { resolution: complaintResolution, notes: notes || undefined },
         }));
-        setShowComplaintModal(false);
-        setNotes('');
-        navigate('/staff/requests');
+        if (resolveComplaint.fulfilled.match(result)) {
+            setShowComplaintModal(false);
+            setNotes('');
+            navigate('/staff/requests');
+        }
     };
 
     const formatDate = (dateString: string | null | undefined): string => {
@@ -141,6 +150,19 @@ export default function StaffRequestDetailPage() {
                 </div>
             </div>
 
+            {examinationError && (
+                <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center justify-between">
+                    <span className="text-sm text-red-800">{examinationError}</span>
+                    <button
+                        type="button"
+                        onClick={() => dispatch(clearError())}
+                        className="text-red-500 hover:text-red-700"
+                    >
+                        <span className="material-symbols-outlined !text-base">close</span>
+                    </button>
+                </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Main Content */}
                 <div className="lg:col-span-2 space-y-6">
@@ -177,7 +199,7 @@ export default function StaffRequestDetailPage() {
                             <h2 className="text-lg font-semibold mb-4">{t('request.amendment.details')}</h2>
                             <dl className="space-y-4">
                                 <div>
-                                    <dt className="text-sm font-medium text-gray-500">{t('request.amendment.sections', 'Affected Sections')}</dt>
+                                    <dt className="text-sm font-medium text-gray-500">{t('request.amendment.sectionsLabel', 'Affected Sections')}</dt>
                                     <dd className="mt-1">
                                         <div className="flex flex-wrap gap-2">
                                             {Array.isArray(currentRequest.amendment.section) && currentRequest.amendment.section.length > 0 ? (
@@ -289,6 +311,14 @@ export default function StaffRequestDetailPage() {
                                         {currentRequest.license.licensor?.name || '-'}
                                     </dd>
                                 </div>
+                                {currentRequest.license.contract_number && (
+                                    <div>
+                                        <dt className="text-sm font-medium text-gray-500">{t('request.license.contractNumber', 'Contract Number')}</dt>
+                                        <dd className="mt-1 text-sm text-gray-900">
+                                            {currentRequest.license.contract_number}
+                                        </dd>
+                                    </div>
+                                )}
                                 {currentRequest.license.licensees && currentRequest.license.licensees.length > 0 && (
                                     <div className="md:col-span-2">
                                         <dt className="text-sm font-medium text-gray-500 mb-2">
@@ -554,7 +584,7 @@ export default function StaffRequestDetailPage() {
                     )}
 
                     {/* Processing Notes */}
-                    {(currentRequest.processing_notes || currentRequest.notes) && (
+                    {(currentRequest.processing_notes || currentRequest.notes) && currentRequest.type !== 'SPLIT' && (
                         <div className="bg-white rounded-lg shadow p-6">
                             <h2 className="text-lg font-semibold mb-4">{t('request.processingNotes')}</h2>
                             <p className="text-gray-900 whitespace-pre-wrap">{currentRequest.processing_notes || currentRequest.notes}</p>
@@ -572,7 +602,7 @@ export default function StaffRequestDetailPage() {
                                 <div className="flex justify-between">
                                     <dt className="text-sm text-gray-500">{t('request.totalFee')}</dt>
                                     <dd className="text-sm font-medium text-gray-900">
-                                        {currentRequest.fee_quote.total_amount.toLocaleString('vi-VN')} VND
+                                        {Number(currentRequest.fee_quote.total_amount).toLocaleString('vi-VN')} VND
                                     </dd>
                                 </div>
                                 <div className="flex justify-between">
@@ -650,6 +680,11 @@ export default function StaffRequestDetailPage() {
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md mx-4">
                         <h3 className="text-lg font-semibold mb-4">{t('staff.requests.confirmApprove')}</h3>
+                        {examinationError && (
+                            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+                                {examinationError}
+                            </div>
+                        )}
                         <div className="mb-4">
                             <label className="block text-sm font-medium text-gray-700 mb-1">
                                 {t('staff.requests.notes')} ({t('common.optional')})
@@ -685,6 +720,11 @@ export default function StaffRequestDetailPage() {
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md mx-4">
                         <h3 className="text-lg font-semibold mb-4">{t('staff.requests.confirmRefuse')}</h3>
+                        {examinationError && (
+                            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+                                {examinationError}
+                            </div>
+                        )}
                         <div className="mb-4">
                             <label className="block text-sm font-medium text-gray-700 mb-1">
                                 {t('staff.requests.refuseReason')} *
@@ -706,7 +746,7 @@ export default function StaffRequestDetailPage() {
                             </button>
                             <button
                                 onClick={handleRefuse}
-                                disabled={examinationLoading || !notes}
+                                disabled={examinationLoading || !notes.trim()}
                                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
                             >
                                 {t('staff.requests.refuse')}
@@ -721,6 +761,11 @@ export default function StaffRequestDetailPage() {
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md mx-4">
                         <h3 className="text-lg font-semibold mb-4">{t('staff.requests.resolveComplaint')}</h3>
+                        {examinationError && (
+                            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+                                {examinationError}
+                            </div>
+                        )}
                         <div className="mb-4">
                             <label className="block text-sm font-medium text-gray-700 mb-1">
                                 {t('request.complaint.resolution')} *

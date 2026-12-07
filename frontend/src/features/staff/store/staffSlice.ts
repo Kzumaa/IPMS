@@ -56,6 +56,14 @@ const initialState: StaffState = {
     requestsTotal: 0,
 };
 
+const getStaffErrorMessage = (error: unknown, fallback: string): string => {
+    if (error && typeof error === 'object' && 'message' in error) {
+        const msg = (error as { message?: unknown }).message;
+        if (typeof msg === 'string' && msg) return msg;
+    }
+    return fallback;
+};
+
 // Async Thunks
 export const fetchDashboardStats = createAsyncThunk(
     'staff/fetchDashboardStats',
@@ -63,8 +71,8 @@ export const fetchDashboardStats = createAsyncThunk(
         try {
             const response = await staffService.getDashboardStats();
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to fetch dashboard stats');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to fetch dashboard stats'));
         }
     }
 );
@@ -82,8 +90,8 @@ export const fetchAllApplications = createAsyncThunk(
         try {
             const response = await staffService.listAllApplications(params);
             return response;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to fetch applications');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to fetch applications'));
         }
     }
 );
@@ -92,14 +100,16 @@ export const fetchMyApplications = createAsyncThunk(
     'staff/fetchMyApplications',
     async (params: {
         status?: string;
+        app_type?: string;
+        search?: string;
         page?: number;
         per_page?: number;
     } | undefined, { rejectWithValue }) => {
         try {
             const response = await staffService.getMyApplications(params);
             return response;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to fetch assigned applications');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to fetch assigned applications'));
         }
     }
 );
@@ -110,8 +120,8 @@ export const startFormalityExamination = createAsyncThunk(
         try {
             const response = await staffService.startFormalityExamination(applicationId);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to start formality examination');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to start formality examination'));
         }
     }
 );
@@ -122,8 +132,8 @@ export const completeFormalityExamination = createAsyncThunk(
         try {
             const response = await staffService.completeFormalityExamination(applicationId, data);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to complete formality examination');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to complete formality examination'));
         }
     }
 );
@@ -134,8 +144,8 @@ export const completeSubstantiveExamination = createAsyncThunk(
         try {
             const response = await staffService.completeSubstantiveExamination(applicationId, data);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to complete substantive examination');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to complete substantive examination'));
         }
     }
 );
@@ -146,8 +156,8 @@ export const issueDecision = createAsyncThunk(
         try {
             const response = await staffService.issueDecision(applicationId, data);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to issue decision');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to issue decision'));
         }
     }
 );
@@ -164,8 +174,8 @@ export const fetchRequests = createAsyncThunk(
         try {
             const response = await staffService.listRequests(params);
             return response;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to fetch requests');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to fetch requests'));
         }
     }
 );
@@ -176,8 +186,8 @@ export const fetchRequest = createAsyncThunk(
         try {
             const response = await staffService.getRequest(requestId);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to fetch request');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to fetch request'));
         }
     }
 );
@@ -188,8 +198,8 @@ export const startRequestExamination = createAsyncThunk(
         try {
             const response = await staffService.startRequestExamination(requestId);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to start examination');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to start examination'));
         }
     }
 );
@@ -200,8 +210,8 @@ export const approveRequest = createAsyncThunk(
         try {
             const response = await staffService.approveRequest(requestId, notes);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to approve request');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to approve request'));
         }
     }
 );
@@ -212,8 +222,8 @@ export const refuseRequest = createAsyncThunk(
         try {
             const response = await staffService.refuseRequest(requestId, notes);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to refuse request');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to refuse request'));
         }
     }
 );
@@ -224,8 +234,8 @@ export const resolveComplaint = createAsyncThunk(
         try {
             const response = await staffService.resolveComplaint(requestId, data);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to resolve complaint');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to resolve complaint'));
         }
     }
 );
@@ -236,8 +246,8 @@ export const publishApplication = createAsyncThunk(
         try {
             const response = await staffService.publishApplication(applicationId);
             return response.data;
-        } catch (error: any) {
-            return rejectWithValue(error.message || 'Failed to publish application');
+        } catch (error: unknown) {
+            return rejectWithValue(getStaffErrorMessage(error, 'Failed to publish application'));
         }
     }
 );

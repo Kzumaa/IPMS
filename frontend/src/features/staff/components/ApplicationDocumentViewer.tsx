@@ -24,6 +24,7 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
     // Fetch file URL when selected document changes
     useEffect(() => {
         let activeUrl: string | null = null;
+        let cancelled = false;
 
         const fetchFileUrl = async () => {
             if (!selectedDoc) {
@@ -43,13 +44,22 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
                 );
 
                 const blob = new Blob([response.data], { type: response.headers['content-type'] });
-                activeUrl = URL.createObjectURL(blob);
-                setFileUrl(activeUrl);
+                const objectUrl = URL.createObjectURL(blob);
+                if (cancelled) {
+                    URL.revokeObjectURL(objectUrl);
+                    return;
+                }
+                activeUrl = objectUrl;
+                setFileUrl(objectUrl);
             } catch (error) {
-                console.error('Failed to fetch file URL:', error);
-                setFileError('Failed to load file. Please try downloading instead.');
+                if (!cancelled) {
+                    console.error('Failed to fetch file URL:', error);
+                    setFileError('Failed to load file. Please try downloading instead.');
+                }
             } finally {
-                setLoadingFile(false);
+                if (!cancelled) {
+                    setLoadingFile(false);
+                }
             }
         };
 
@@ -57,6 +67,7 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
 
         // Cleanup
         return () => {
+            cancelled = true;
             if (activeUrl) {
                 URL.revokeObjectURL(activeUrl);
             }
@@ -123,8 +134,9 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
         }
     };
 
-    const isPdf = selectedDoc?.file_name.toLowerCase().endsWith('.pdf');
-    const isImage = selectedDoc?.file_name.match(/\.(jpg|jpeg|png|gif|webp)$/i);
+    const selectedFileName = selectedDoc?.file_name || '';
+    const isPdf = selectedFileName.toLowerCase().endsWith('.pdf');
+    const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(selectedFileName);
 
     if (attachments.length === 0) {
         return (
@@ -322,10 +334,10 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
                                         </div>
                                     </div>
                                 ) : fileUrl && isPdf ? (
-                                    <div className="h-[400px]">
+                                    <div className="min-h-[600px] h-[600px]">
                                         <PDFViewer
                                             fileUrl={fileUrl}
-                                            fileName={selectedDoc.file_name}
+                                            fileName={selectedFileName}
                                             onDownload={() => handleDownload(selectedDoc)}
                                         />
                                     </div>
@@ -381,10 +393,11 @@ export default function ApplicationDocumentViewer({ attachments, applicationId }
                 isOpen={showPreviewModal && selectedDoc !== null}
                 onClose={() => setShowPreviewModal(false)}
                 fileUrl={fileUrl}
-                fileName={selectedDoc?.file_name || ''}
+                fileName={selectedFileName}
                 fileType={selectedDoc ? t(`staff.documentViewer.docTypes.${selectedDoc.attachment_type}`) : undefined}
                 isLoading={loadingFile}
                 error={fileError}
+                onDownload={selectedDoc ? () => handleDownload(selectedDoc) : undefined}
             />
         </div>
     );

@@ -29,19 +29,10 @@ class StaffController extends Controller
         }
 
         $query = Application::query()
-            ->with(['metrics', 'parties', 'creator', 'feeQuotes']);
+            ->with(['metrics', 'parties', 'creator', 'feeQuotes'])
+            ->where('status', '!=', ApplicationStatus::DRAFT->value);
 
-        // Filter by status
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
-
-        $query->where('status', '!=', 'DRAFT');
-
-        // Filter by app_type
-        if ($request->has('app_type')) {
-            $query->where('app_type', $request->app_type);
-        }
+        $this->applyApplicationFilters($query, $request);
 
         // Filter by assigned to me
         if ($request->boolean('assigned_to_me')) {
@@ -50,24 +41,6 @@ class StaffController extends Controller
 
         // Filter by published and above
         if ($request->boolean('published_only')) {
-            $publishedStatuses = [
-                'PUBLISHED',
-                'SUBSTANTIVE_CHECKING',
-                'GRANTED',
-                'DECLINED', // Assuming we show declined if they reached publication stage, but usually declined is end state. 
-                            // Re-reading SRS: DECLINED can happen at Formality or Substantive. 
-                            // SRS 3.2: Complaint flow starts after DECLINED.
-                            // SRS 4.2: Publication happens after Formality Passed.
-                            // So we should include statuses that imply publication occurred or is pending substantive.
-                            // Let's stick to the list provided in the plan but refine based on SRS if needed.
-                            // SRS: PUBLISHED -> SUBSTANTIVE_CHECKING -> GRANTED or DECLINED.
-            ];
-            // Since DECLINED is ambiguous (could be pre-publication), let's rely on simple state check or maybe a 'published_at' timestamp if it existed.
-            // But Application model doesn't show published_at field in fillable (it might be in decision records or inferred).
-            // However, SRS says: FORMALITY_PASSED -> PUBLISHED.
-            // So statuses >= PUBLISHED in the workflow.
-            
-            // Let's use whereIn.
             $query->whereIn('status', [
                 ApplicationStatus::PUBLISHED->value,
                 ApplicationStatus::SUB_EXAM_REQ->value,
@@ -77,15 +50,6 @@ class StaffController extends Controller
                 ApplicationStatus::UNDER_AMENDMENT->value,
                 ApplicationStatus::TERMINATED->value,
             ]);
-        }
-
-        // Search by application number or title
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('app_no', 'LIKE', "%{$search}%")
-                    ->orWhere('title', 'LIKE', "%{$search}%");
-            });
         }
 
         // Order by most recent first
@@ -133,8 +97,11 @@ class StaffController extends Controller
             ->take(10)
             ->values();
 
+        $nonDraftFilter = fn ($q) => $q->where('status', '!=', ApplicationStatus::DRAFT->value);
+
         // Build by_status - convert enum to string for JSON keys
         $byStatusRaw = Application::selectRaw('status, COUNT(*) as count')
+            ->where('status', '!=', ApplicationStatus::DRAFT->value)
             ->groupBy('status')
             ->get();
         $byStatus = [];
@@ -147,6 +114,7 @@ class StaffController extends Controller
 
         // Build by_type - convert enum to string for JSON keys
         $byTypeRaw = Application::selectRaw('app_type, COUNT(*) as count')
+            ->where('status', '!=', ApplicationStatus::DRAFT->value)
             ->groupBy('app_type')
             ->get();
         $byType = [];
@@ -158,8 +126,10 @@ class StaffController extends Controller
         }
 
         $stats = [
-            'total_applications' => Application::count(),
-            'assigned_to_me' => Application::where('current_assignee_id', $user->id)->count(),
+            'total_applications' => Application::where('status', '!=', ApplicationStatus::DRAFT->value)->count(),
+            'assigned_to_me' => Application::where('current_assignee_id', $user->id)
+                ->where($nonDraftFilter)
+                ->count(),
             'pending_formality_exam' => Application::where('status', ApplicationStatus::FORMALITY_EXAM->value)->count(),
             'pending_substantive_exam' => Application::whereIn('status', [
                 ApplicationStatus::SUB_EXAM_REQ->value,
@@ -191,12 +161,10 @@ class StaffController extends Controller
 
         $query = Application::query()
             ->with(['metrics', 'parties', 'creator', 'feeQuotes'])
-            ->where('current_assignee_id', $user->id);
+            ->where('current_assignee_id', $user->id)
+            ->where('status', '!=', ApplicationStatus::DRAFT->value);
 
-        // Filter by status
-        if ($request->has('status')) {
-            $query->where('status', $request->status);
-        }
+        $this->applyApplicationFilters($query, $request);
 
         // Order by most recent first
         $query->orderBy('created_at', 'desc');
@@ -205,5 +173,28 @@ class StaffController extends Controller
         $applications = $query->paginate($perPage);
 
         return ApplicationResource::collection($applications);
+    }
+
+    /**
+     * Apply shared status, app_type, and case-insensitive search filters.
+     */
+    private function applyApplicationFilters($query, Request $request): void
+    {
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('app_type')) {
+            $query->where('app_type', $request->app_type);
+        }
+
+        if ($request->filled('search')) {
+            $search = (string) $request->search;
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $query->where(function ($q) use ($escaped) {
+                $q->whereRaw('LOWER(app_no) LIKE LOWER(?)', ["%{$escaped}%"])
+                    ->orWhereRaw('LOWER(title) LIKE LOWER(?)', ["%{$escaped}%"]);
+            });
+        }
     }
 }

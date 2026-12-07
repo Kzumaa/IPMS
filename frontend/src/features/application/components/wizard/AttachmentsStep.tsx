@@ -48,8 +48,6 @@ const AttachmentsStep: React.FC<AttachmentsStepProps> = ({
     onUpload,
     onDelete,
     isLoading = false,
-    // isPct is available for future use when PCT-specific docs are needed
-    isPct: _isPct = false,
     hasPriorityClaim = false,
     appType,
     applicationId,

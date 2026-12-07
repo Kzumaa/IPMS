@@ -25,7 +25,6 @@ const StaffApplicationDetailPage: React.FC = () => {
   const { currentApplication, parties, attachments, loading, error } =
     useAppSelector((state) => state.application);
   const [showClassificationModal, setShowClassificationModal] = useState(false);
-  console.log("Current Application:", currentApplication);
 
   // Check if classification can be assigned (only during formality exam)
   const canAssignClassification = currentApplication?.status === ApplicationStatus.FORMALITY_EXAM;
@@ -196,7 +195,7 @@ const StaffApplicationDetailPage: React.FC = () => {
                       currentApplication.priority_claims.map((claim, index) => (
                         <div key={index}>
                           <span className="font-medium">
-                            {claim.kind ? t(`application.steps.priority.types.${claim.kind.toLowerCase().replace('_', '')}`, claim.kind) : '-'}
+                            {claim.kind ? t(`application.steps.priority.types.${claim.kind.toLowerCase()}`, claim.kind) : '-'}
                           </span>
                           {": "}
                           {claim.number} ({claim.country_code}) - {formatDate(claim.filing_date, i18n.language)}

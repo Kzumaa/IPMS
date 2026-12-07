@@ -14,8 +14,8 @@ interface FormComboboxProps {
   required?: boolean;
   register: UseFormRegisterReturn;
   setValue: (
-    name: any,
-    value: any,
+    name: string,
+    value: string,
     config?: { shouldValidate?: boolean },
   ) => void;
   error?: FieldError;

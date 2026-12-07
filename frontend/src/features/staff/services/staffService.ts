@@ -185,6 +185,8 @@ const staffService = {
 
     async getMyApplications(params?: {
         status?: string;
+        app_type?: string;
+        search?: string;
         page?: number;
         per_page?: number;
     }): Promise<PaginatedResponse<Application>> {
@@ -198,17 +200,17 @@ const staffService = {
         return response.data;
     },
 
-    async completeFormalityExamination(applicationId: number, data: ExaminationResult): Promise<ApiResponse<any>> {
+    async completeFormalityExamination(applicationId: number, data: ExaminationResult): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/examination/complete`, data);
         return response.data;
     },
 
-    async completeSubstantiveExamination(applicationId: number, data: SubstantiveExaminationResult): Promise<ApiResponse<any>> {
+    async completeSubstantiveExamination(applicationId: number, data: SubstantiveExaminationResult): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/substantive-examination/complete`, data);
         return response.data;
     },
 
-    async issueDecision(applicationId: number, data: DecisionRequest): Promise<ApiResponse<any>> {
+    async issueDecision(applicationId: number, data: DecisionRequest): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`/applications/${applicationId}/decision`, data);
         return response.data;
     },
@@ -255,7 +257,7 @@ const staffService = {
         return response.data;
     },
 
-    async assignClassification(applicationId: number, data: ClassificationAssignRequest): Promise<ApiResponse<any>> {
+    async assignClassification(applicationId: number, data: ClassificationAssignRequest): Promise<ApiResponse<Record<string, unknown>>> {
         const response = await axiosClient.post(`${BASE_URL}/applications/${applicationId}/assign-classification`, data);
         return response.data;
     },

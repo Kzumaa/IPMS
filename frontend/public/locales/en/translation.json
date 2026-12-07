@@ -150,7 +150,8 @@
             "saveDraft": "Save Draft & Exit",
             "back": "Back",
             "next": "Next",
-            "processing": "Processing..."
+            "processing": "Processing...",
+            "step": "Step {{current}} of {{total}}"
         },
         "steps": {
             "basicInfo": {
@@ -407,6 +408,7 @@
             "WAITING_RESPONSE": "Waiting for Applicant Response",
             "FORMALITY_PASSED": "Formality Exam Passed",
             "COMPLAINING": "Under Complaint",
+            "CHECKING_COMPLAINT": "Examining Complaint",
             "TERMINATED": "Terminated",
             "WAITING_FOR_PAYMENT": "Waiting for Payment",
             "UNDER_AMENDMENT": "Under Amendment"
@@ -470,6 +472,8 @@
         "noData": "No data",
         "actions": "Actions",
         "backToDashboard": "Back to Dashboard",
+        "create": "Create",
+        "update": "Update",
         "valid": "Valid",
         "missing": "Missing"
     },
@@ -715,6 +719,12 @@
                 "ID_DESCRIPTION": "Design Description",
                 "ID_PHOTOS_SET": "Design Photos Set",
                 "TRANSLATION": "Translation",
+                "POA": "Power of Attorney",
+                "FORM": "Application Form",
+                "PAYMENT_RECEIPT": "Payment Receipt",
+                "ASSIGNMENT_CONTRACT": "Assignment Contract",
+                "LICENSE_CONTRACT": "License Contract",
+                "AMENDMENT_DOC": "Amendment Document",
                 "OFFICIAL_NOTICE": "Official Notice",
                 "GAZETTE": "Gazette",
                 "DECISION": "Decision",
@@ -747,6 +757,7 @@
         "createSplit": "Create Split Request",
         "createRenewal": "Create Renewal Request",
         "createTermination": "Create Termination Request",
+        "createComplaint": "File Complaint",
         "submit": "Submit Request",
         "detail": "Request Detail",
         "loadError": "Unable to load request information",
@@ -778,6 +789,11 @@
             "WITHDRAWAL": "Withdrawal"
         },
         "renewal": {
+            "details": "Renewal Details",
+            "renewalYears": "Renewal Period",
+            "years": "years",
+            "currentExpiration": "Current Expiration",
+            "newExpiration": "New Expiration",
             "notGranted": "Renewal Not Available",
             "notGrantedDesc": "Renewal requests can only be created for applications that have been granted. Current status: {{status}}",
             "renewTitle": "Renew"
@@ -785,6 +801,7 @@
         "termination": {
             "details": "Termination Details",
             "reason": "Reason for Termination",
+            "effectiveDate": "Effective Date",
             "notGranted": "Termination Not Available",
             "notGrantedDesc": "Termination requests can only be created for applications that have been granted. Current status: {{status}}",
             "terminateTitle": "Terminate"
@@ -804,6 +821,7 @@
         "amendment": {
             "details": "Amendment Details",
             "section": "Section",
+            "sectionsLabel": "Affected Sections",
             "sections": {
                 "BIBLIOGRAPHY": "Bibliography",
                 "SPECIFICATION": "Specification",

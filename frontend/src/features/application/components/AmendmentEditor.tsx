@@ -36,9 +36,7 @@ interface AmendmentEditorProps {
 }
 
 const AmendmentEditor: React.FC<AmendmentEditorProps> = ({
-    applicationId: _applicationId,
     originalData,
-    readonlyFields: _readonlyFields,
     onSubmit,
     onCancel,
     isSubmitting = false,

@@ -170,7 +170,7 @@ export interface CreateAmendmentDTO {
   new_value?: string;
 }
 
-export interface UpdateAmendmentDTO extends CreateAmendmentDTO {}
+export type UpdateAmendmentDTO = CreateAmendmentDTO;
 
 export interface CreateAssignmentDTO {
   assignor_user_id: number;
